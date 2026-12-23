@@ -20,6 +20,10 @@
 - Read-only `tools/probe.sh` / `probe_adb.sh` (multi-device via
   `ANDROID_SERIAL`, checks `/sys/module/uvcvideo` + V4L2 node names), deploy
   helper, example config.
+- Real Logitech C920 PC validation: descriptor parser matched all 17 MJPEG
+  frames/8 isoc alt settings; V4L2 MJPEG capture ran 30/30 and 90/90 frames at
+  640×480 through decode + shm (`check_canvas` OK). usbfs on PC still needs a
+  root/udev node (or goggles host-mode test).
 - Device libjpeg: Android/AOSP `jpeg_source_mgr` extended layout support with
   compile-time offset asserts (found via live decode test on a connected G3;
   see findings). Verified on physical G2 and G3: 3×320×240 fixture decodes

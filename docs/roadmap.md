@@ -15,8 +15,13 @@
 
 ## M1 — PC bring-up with a real C920
 
-- [ ] `gogglecam_capture --source usbfs` on Linux/PC with C920; verify probe,
-      commit, alt selection, 640×480@30 MJPEG reassembly and decode.
+- [x] Real C920 (`046d:082d`) descriptors parsed by `gc_uvc_parse_config`
+      (17 MJPEG frames, 8 isoc alts); 640×480@30 and 720p selection verified.
+- [x] `gogglecam_capture --source v4l2` on Linux/PC with real C920: 30/90
+      frames 640×480 MJPEG decoded + published, `check_canvas` OK.
+- [ ] `gogglecam_capture --source usbfs` on Linux/PC with C920 (needs root or
+      udev access to `/dev/bus/usb/...`); verify probe, commit, alt selection,
+      640×480@30 MJPEG reassembly and decode.
 - [ ] Check C920 quirk list: 1080p MJPEG frame sizes, `dwMaxPayloadTransferSize`
       vs alt table, UVC 1.0 vs 1.1 `GET_LEN`.
 - [ ] Add a `--fourcc`/H.264 option? (only if MJPEG decode is too slow.)
