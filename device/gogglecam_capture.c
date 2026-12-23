@@ -127,6 +127,14 @@ static void gc_on_jpeg(const uint8_t *jpg, size_t len, void *user)
                                 a->configured_width, a->configured_height,
                                 a->configured_width, &nw, &nh) != 0) {
         a->drops++;
+        long now_ms = gc_now_ms();
+        if (now_ms - a->last_log_ms >= 1000) {
+            a->last_log_ms = now_ms;
+            gc_log(a->log_path,
+                   "decode failed: %s (frame %llu, %zu bytes, head=%02x %02x %02x %02x)",
+                   gc_mjpeg_decoder_last_error(a->dec),
+                   (unsigned long long)a->frames, len, jpg[0], jpg[1], jpg[2], jpg[3]);
+        }
         return;
     }
     a->width = a->configured_width > 0 ? a->configured_width : nw;

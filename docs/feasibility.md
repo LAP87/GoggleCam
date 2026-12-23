@@ -40,9 +40,12 @@ are designed to settle those questions quickly, before any UI mod is loaded.
    be on a Linux PC with the C920 attached (`gogglecam_capture --source usbfs`),
    where `dmesg` / `lsusb -v` can corroborate descriptors, before testing on
    the goggles.
-5. **libjpeg 6b `dlopen`.** The ABI was derived statically; verify the first
-   frame decodes on the device (log shows `frames=...` and the shm canvas has a
-   non-black centre pixel).
+5. **libjpeg 6b `dlopen`.** The ABI was derived statically and partly tested on
+   a connected G3: that run found the stock AOSP `jpeg_source_mgr` has extra
+   fields (callbacks at 0x20/0x40) and the decoder now uses the Android layout
+   with compile-time offset asserts. Re-test the fixed binary on the next
+   connected unit and verify `frames=...` plus a non-black centre pixel in the
+   shm canvas.
 6. **Mod interposition order in `dji_glasses`.** `mod_gogglecam.so` must be in
    the preload set before `libduml_hal`/display calls, like OpenDJI
    `display-hook`. If OpenDJI `sdr-view` / `analog-menu` also composite into

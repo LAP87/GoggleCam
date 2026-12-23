@@ -17,6 +17,11 @@
   compatibility; host integration test uses a fake display HAL + fake dmabuf
   mapping to verify draw and exact restore.
 - `gogglecam_capture` daemon for aarch64/bionic with `--wait-device`.
-- Read-only `tools/probe.sh` / `probe_adb.sh`, deploy helper, example config.
+- Read-only `tools/probe.sh` / `probe_adb.sh` (multi-device via
+  `ANDROID_SERIAL`, checks `/sys/module/uvcvideo` + V4L2 node names), deploy
+  helper, example config.
+- Device libjpeg: Android/AOSP `jpeg_source_mgr` extended layout support with
+  compile-time offset asserts (found via live decode test on a connected G3;
+  see findings).
 - Docs: architecture, feasibility/bench checklist, hardware, protocol,
   install, roadmap; static recon findings note.

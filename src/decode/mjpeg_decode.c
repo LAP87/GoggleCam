@@ -2,6 +2,7 @@
 #include "mjpeg_decode.h"
 
 #include <setjmp.h>
+#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -87,12 +88,59 @@ struct gc_mjpeg_decoder {
     char last_error[256];
 };
 
+/*
+ * Android's AOSP libjpeg (6b ABI, shipped on DJI E3T images) extends
+ * jpeg_source_mgr with start_input_byte, current_offset and seek_input_data.
+ * Device builds use the AOSP layout; host builds use the system header's
+ * jpeg_source_mgr layout.  Both are prefixed by the same public fields, so a
+ * single struct with conditional fields casts cleanly to jpeg_source_mgr*.
+ */
 struct gc_mem_src {
-    struct jpeg_source_mgr pub;
+    const JOCTET *next_input_byte;
+#ifdef GC_JPEG_DLOPEN
+    const JOCTET *start_input_byte;
+#endif
+    size_t bytes_in_buffer;
+#ifdef GC_JPEG_DLOPEN
+    size_t current_offset;
+#endif
+    void (*init_source)(j_decompress_ptr cinfo);
+    boolean (*fill_input_buffer)(j_decompress_ptr cinfo);
+    void (*skip_input_data)(j_decompress_ptr cinfo, long num_bytes);
+    boolean (*resync_to_restart)(j_decompress_ptr cinfo, int desired);
+    void (*term_source)(j_decompress_ptr cinfo);
+#ifdef GC_JPEG_DLOPEN
+    boolean (*seek_input_data)(j_decompress_ptr cinfo, long byte_offset);
+#endif
     const uint8_t *data;
     size_t len;
     int eof_injected;
 };
+
+#ifdef GC_JPEG_DLOPEN
+_Static_assert(offsetof(struct gc_mem_src, next_input_byte) == 0x00,
+               "AOSP libjpeg source manager layout: next_input_byte");
+_Static_assert(offsetof(struct gc_mem_src, start_input_byte) == 0x08,
+               "AOSP libjpeg source manager layout: start_input_byte");
+_Static_assert(offsetof(struct gc_mem_src, bytes_in_buffer) == 0x10,
+               "AOSP libjpeg source manager layout: bytes_in_buffer");
+_Static_assert(offsetof(struct gc_mem_src, current_offset) == 0x18,
+               "AOSP libjpeg source manager layout: current_offset");
+_Static_assert(offsetof(struct gc_mem_src, init_source) == 0x20,
+               "AOSP libjpeg source manager layout: init_source");
+_Static_assert(offsetof(struct gc_mem_src, fill_input_buffer) == 0x28,
+               "AOSP libjpeg source manager layout: fill_input_buffer");
+_Static_assert(offsetof(struct gc_mem_src, skip_input_data) == 0x30,
+               "AOSP libjpeg source manager layout: skip_input_data");
+_Static_assert(offsetof(struct gc_mem_src, resync_to_restart) == 0x38,
+               "AOSP libjpeg source manager layout: resync_to_restart");
+_Static_assert(offsetof(struct gc_mem_src, term_source) == 0x40,
+               "AOSP libjpeg source manager layout: term_source");
+_Static_assert(offsetof(struct gc_mem_src, seek_input_data) == 0x48,
+               "AOSP libjpeg source manager layout: seek_input_data");
+_Static_assert(sizeof(struct gc_mem_src) >= 0x58,
+               "AOSP libjpeg source manager layout");
+#endif
 
 static void gc_jerr_output(j_common_ptr cinfo)
 {
@@ -128,8 +176,8 @@ static boolean gc_src_fill(j_decompress_ptr cinfo)
     static const JOCTET fake_eoi[2] = { 0xff, 0xd9 };
     /* libjpeg asks for more bytes only at/past the end of the scan.  Feed a
      * synthetic EOI so truncated MJPEG packets still decode when possible. */
-    s->pub.next_input_byte = fake_eoi;
-    s->pub.bytes_in_buffer = 2;
+    s->next_input_byte = fake_eoi;
+    s->bytes_in_buffer = 2;
     s->eof_injected = 1;
     return TRUE;
 }
@@ -139,14 +187,17 @@ static void gc_src_skip(j_decompress_ptr cinfo, long num_bytes)
     struct gc_mem_src *s = (struct gc_mem_src *)cinfo->src;
     if (num_bytes <= 0)
         return;
-    while ((size_t)num_bytes > s->pub.bytes_in_buffer) {
-        num_bytes -= (long)s->pub.bytes_in_buffer;
-        s->pub.bytes_in_buffer = 0;
+    while ((size_t)num_bytes > s->bytes_in_buffer) {
+        num_bytes -= (long)s->bytes_in_buffer;
+        s->bytes_in_buffer = 0;
         if (!gc_src_fill(cinfo))
             return;
     }
-    s->pub.next_input_byte += num_bytes;
-    s->pub.bytes_in_buffer -= (size_t)num_bytes;
+    s->next_input_byte += num_bytes;
+    s->bytes_in_buffer -= (size_t)num_bytes;
+#ifdef GC_JPEG_DLOPEN
+    s->current_offset += (size_t)num_bytes;
+#endif
 }
 
 static boolean gc_src_resync(j_decompress_ptr cinfo, int desired)
@@ -155,6 +206,15 @@ static boolean gc_src_resync(j_decompress_ptr cinfo, int desired)
     (void)desired;
     return FALSE; /* malformed MJPEG stream: let libjpeg fail the frame */
 }
+
+#ifdef GC_JPEG_DLOPEN
+static boolean gc_src_seek(j_decompress_ptr cinfo, long byte_offset)
+{
+    (void)cinfo;
+    (void)byte_offset;
+    return FALSE;
+}
+#endif
 
 static void gc_src_term(j_decompress_ptr cinfo)
 {
@@ -177,6 +237,11 @@ gc_mjpeg_decoder_t *gc_mjpeg_decoder_new(char *err, size_t errlen)
 void gc_mjpeg_decoder_free(gc_mjpeg_decoder_t *d)
 {
     free(d);
+}
+
+const char *gc_mjpeg_decoder_last_error(const gc_mjpeg_decoder_t *d)
+{
+    return d ? d->last_error : "no decoder";
 }
 
 int gc_mjpeg_decoder_decode(gc_mjpeg_decoder_t *d,
@@ -206,16 +271,21 @@ int gc_mjpeg_decoder_decode(gc_mjpeg_decoder_t *d,
 
     struct gc_mem_src src;
     memset(&src, 0, sizeof src);
-    src.pub.init_source = gc_src_init;
-    src.pub.fill_input_buffer = gc_src_fill;
-    src.pub.skip_input_data = gc_src_skip;
-    src.pub.resync_to_restart = gc_src_resync;
-    src.pub.term_source = gc_src_term;
-    src.pub.next_input_byte = jpg;
-    src.pub.bytes_in_buffer = len;
+    src.init_source = gc_src_init;
+    src.fill_input_buffer = gc_src_fill;
+    src.skip_input_data = gc_src_skip;
+    src.resync_to_restart = gc_src_resync;
+    src.term_source = gc_src_term;
+    src.next_input_byte = jpg;
+    src.bytes_in_buffer = len;
+#ifdef GC_JPEG_DLOPEN
+    src.start_input_byte = jpg;
+    src.current_offset = 0;
+    src.seek_input_data = gc_src_seek;
+#endif
     src.data = jpg;
     src.len = len;
-    d->cinfo.src = &src.pub;
+    d->cinfo.src = (struct jpeg_source_mgr *)&src;
 
     if (!g_japi.read_header(&d->cinfo, TRUE)) {
         g_japi.destroy_decompress(&d->cinfo);

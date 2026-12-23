@@ -48,9 +48,12 @@ shrun "ls -l /proc/config.gz 2>&1; (zcat /proc/config.gz 2>/dev/null || cat /pro
 shrun "ls /lib/modules /system/lib/modules /vendor/lib/modules 2>&1"
 shrun "ls /system/lib/modules 2>/dev/null | grep -Ei 'uvc|gspca|video|v4l|snd-usb|dwc|xhci' || true"
 shrun "cat /proc/modules 2>&1 | grep -Ei 'uvc|gspca|video|v4l|dwc|xhci' || true"
+shrun "ls -ld /sys/module/uvcvideo /sys/module/usb_f_uvc /sys/module/videobuf2_v4l2 /sys/module/videobuf2_common 2>&1; cat /sys/module/uvcvideo/version 2>&1"
+shrun "ls -la /sys/kernel/debug/usb/uvcvideo 2>&1 | head -20"
 run ls -l /dev/video0 /dev/video1 /dev/video2 /dev/media0
-run ls -l /sys/class/video4linux
+shrun "for d in /sys/class/video4linux/video*; do [ -e \"\$d/name\" ] && echo \"\$(basename \$d): \$(cat \$d/name 2>/dev/null)\"; done | head -40"
 run ls -l /dev/bus/usb
+shrun "ls -l /dev/bus/usb/*/* 2>&1"
 run ls -l /dev/usb-ffs
 run ls -l /sys/bus/usb/devices
 run ls -l /sys/class/udc
@@ -61,6 +64,7 @@ run cat /sys/class/typec/port0/data_role
 run cat /sys/class/typec/port0/power_role
 run cat /sys/class/udc/f9100000.usb/state
 run ls -l /data/usb_debug /sys/kernel/debug/usb
+run cat /sys/kernel/debug/usb/devices
 shrun "for f in /sys/kernel/debug/usb/*/mode; do [ -e \"\$f\" ] && echo \"\$f=\$(cat \$f 2>/dev/null)\"; done"
 shrun "for d in /sys/bus/usb/devices/*; do [ -f \"\$d/idVendor\" ] || continue; echo \"[\$d]\"; for a in idVendor idProduct manufacturer product serial busnum devnum bDeviceClass; do printf '  %s=' \"\$a\"; cat \"\$d/\$a\" 2>/dev/null; done; for i in \"\$d\"/*:*; do [ -d \"\$i\" ] || continue; printf '  %s class=' \"\${i##*/}\"; cat \"\$i/bInterfaceClass\" 2>/dev/null; done; done"
 

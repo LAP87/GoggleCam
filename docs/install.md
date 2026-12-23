@@ -27,10 +27,11 @@ link dependency). The mod is a plain shared object with `odji_mod_entry` and
 
 ## 2. Read-only probe first
 
-With ADB connected and the unit booted normally:
+With ADB connected and the unit booted normally (set `ANDROID_SERIAL=<serial>`
+if more than one adb device is attached):
 
 ```sh
-./tools/probe_adb.sh                 # -> gogglecam-probe.txt
+ANDROID_SERIAL=<serial> ./tools/probe_adb.sh   # -> gogglecam-probe.txt
 # or manually:
 adb push tools/probe.sh /data/local/tmp/gogglecam_probe.sh
 adb shell sh /data/local/tmp/gogglecam_probe.sh > gogglecam-probe.txt

@@ -33,6 +33,9 @@ int gc_mjpeg_decoder_decode(gc_mjpeg_decoder_t *d,
                             uint32_t *dst, int dst_w, int dst_h,
                             int dst_stride_px, int *out_w, int *out_h);
 
+/* Human-readable reason for the last failed decode (empty string if none). */
+const char *gc_mjpeg_decoder_last_error(const gc_mjpeg_decoder_t *d);
+
 #ifdef __cplusplus
 }
 #endif

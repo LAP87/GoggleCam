@@ -81,10 +81,14 @@ Host builds link the system libjpeg with its own headers. The device build
 `jpeg_read_scanlines`, `jpeg_finish_decompress` from `libjpeg.so` via
 `dlopen`/`dlsym`. A compile-time `_Static_assert` checks
 `sizeof(struct jpeg_decompress_struct) == 0x278`, matching the stock
-N3/G2/G3 `libjpeg.so`. Errors longjmp back and clean up; an in-memory source
-manager feeds a synthetic EOI at end-of-buffer. Output pixels are
-`0xAARRGGBB` (opaque), optionally nearest-neighbour scaled to the configured
-canvas size.
+N3/G2/G3 `libjpeg.so`. The stock **AOSP** `jpeg_source_mgr` is not the plain
+IJG layout: Android adds `start_input_byte`, `current_offset` and
+`seek_input_data` before the callback pointers (init_source at 0x20,
+term_source at 0x40). Device builds therefore use a custom source manager
+with those fields and `_Static_assert`s on every offset; host builds use the
+system libjpeg layout. Errors longjmp back and clean up; the in-memory source
+manager feeds a synthetic EOI at end-of-buffer. Output pixels are `0xAARRGGBB`
+(opaque), optionally nearest-neighbour scaled to the configured canvas size.
 
 ## 3. Shared-memory canvas (`cam-canvas.shm`)
 
