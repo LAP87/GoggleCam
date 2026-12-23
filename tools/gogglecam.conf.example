@@ -1,7 +1,7 @@
 # GoggleCam overlay config
 # Copy to the state directory on the goggles:
 #   N3/G3: /data/local/tmp/gogglecam/gogglecam.conf
-#   G2:    /data/gogglecam/gogglecam.conf  (fw 19109 blocks /data/local/tmp)
+#   G2:    /data/gogglecam/gogglecam.conf  (fallback; /data/local/tmp works when permissive)
 # Runtime toggle: touch <state-dir>/pip-on (or pip=1 below);
 # remove pip-on or touch pip-off to restore the stock screen.
 

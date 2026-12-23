@@ -125,8 +125,9 @@ typedef struct {
   `max_tries` (default 3). Validates magic/version/format/dimensions.
 - File size must be ≥ `sizeof(gc_canvas_shm_t)` (~7.4 MiB). Default path:
   `<state-dir>/cam-canvas.shm`, where the state dir is
-  `/data/local/tmp/gogglecam` on N3/G3 and `/data/gogglecam` on G2
-  (`GOGGLECAM_DIR` overrides it).
+  `/data/local/tmp/gogglecam` on N3/G3 and `/data/gogglecam` on G2 (fallback
+  that also works when G2 `/data/local/tmp` is denied; `GOGGLECAM_DIR`
+  overrides it).
 
 ## 4. Overlay mod config and flags
 

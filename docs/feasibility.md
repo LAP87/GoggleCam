@@ -47,11 +47,14 @@ are designed to settle those questions quickly, before any UI mod is loaded.
 
    **Live G2/G3 probe results (2026-12-23):** both have `uvcvideo` built into
    the kernel (`/sys/module/uvcvideo`), no `uvcvideo.ko` file; G2's
-   `/dev/video0` is the `dwc3-gadget` node, not a capture device; G2 fw 19109
-   denies su:s0 access to `/data/local/tmp` (use `/data/gogglecam`), and its
-   USB-C role is `peripheral/as_ufp` while ADB is on the PC cable. No C920 was
-   attached; USB host role/VBUS and live UVC capture remain open. G2 decoded a
-   640×480 file fixture at ~24 fps wall (~41 ms/frame) on its ~800 MHz A55 core.
+   `/dev/video0` is the `dwc3-gadget` node, not a capture device; G2's USB-C
+   role is `peripheral/as_ufp` while ADB is on the PC cable. G2 was
+   runtime-permissive on the later re-check (`getenforce` Permissive,
+   `/sys/fs/selinux/enforce=0`) even though cmdline says `enforcing`; an
+   earlier diagnostic-boot window looked enforcing and blocked `/data/local/tmp`
+   (hence the `/data/gogglecam` fallback). No C920 was attached; USB host
+   role/VBUS and live UVC capture remain open. G2 decoded a 640×480 file
+   fixture at ~24 fps wall (~41 ms/frame) on its ~800 MHz A55 core.
 6. **Mod interposition order in `dji_glasses`.** `mod_gogglecam.so` must be in
    the preload set before `libduml_hal`/display calls, like OpenDJI
    `display-hook`. If OpenDJI `sdr-view` / `analog-menu` also composite into

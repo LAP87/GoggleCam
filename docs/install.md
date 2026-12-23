@@ -71,10 +71,11 @@ This creates the state directory with:
 - `capture-off` (safety flag; remove to allow capture)
 
 The state directory is **`/data/local/tmp/gogglecam`** on N3/G3 and
-**`/data/gogglecam`** on G2 (`e3t_zv900` fw 19109 denies su:s0 access to
-`/data/local/tmp`; `/data` root is writable). `GOGGLECAM_DIR=/path` overrides
-the default for both the daemon and mod. When two goggles share an adb serial,
-select the target with `ADB_TRANSPORT=<transport_id>` (see `adb devices -l`).
+**`/data/gogglecam`** on G2 (`e3t_zv900`; G2 can be runtime-permissive, but
+the `/data` fallback works even when `/data/local/tmp` is denied). `GOGGLECAM_DIR=/path`
+overrides the default for both the daemon and mod. When two goggles share an
+adb serial, select the target with `ADB_TRANSPORT=<transport_id>` (see
+`adb devices -l`).
 
 Edit `gogglecam.conf` in the state directory (`/data/gogglecam/gogglecam.conf`
 on G2) as desired (see [protocol.md](protocol.md#4-overlay-mod-config-and-flags)).

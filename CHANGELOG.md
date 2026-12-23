@@ -26,9 +26,10 @@
   with `frames=3 drops=0` and `check_canvas` passes; 60×640×480 on G2 runs
   ~24 fps wall (~41 ms/frame).
 - G2 storage support: `gc_mod_state_dir()` defaults to `/data/gogglecam` on
-  `e3t_zv900` (fw 19109 blocks `/data/local/tmp` from su:s0), deploy/probe
-  scripts choose path per product and accept `ADB_TRANSPORT`; live G2 probe
-  shows built-in `uvcvideo` 1.1.1 and confirms `/dev/video0` is `dwc3-gadget`
-  (not a capture camera).
+  `e3t_zv900` (fallback for the initial enforcing-looking diagnostic boot;
+  later re-check showed G2 runtime-permissive with `/data/local/tmp` working),
+  deploy/probe scripts choose path per product and accept `ADB_TRANSPORT`;
+  live G2 probe shows built-in `uvcvideo` 1.1.1 and confirms `/dev/video0` is
+  `dwc3-gadget` (not a capture camera).
 - Docs: architecture, feasibility/bench checklist, hardware, protocol,
   install, roadmap; static recon findings note.
