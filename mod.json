@@ -6,5 +6,5 @@
   "type": "app",
   "default": false,
   "devices": ["n3", "g2"],
-  "note": "Interposes duss_hal_display_push_frame, reads /data/local/tmp/gogglecam/cam-canvas.shm, composites the C920 MJPEG feed as a PiP or full-screen rectangle into the 1920x1080 ARGB dmabufs, and repushes when the UI is idle. Enable with /data/local/tmp/gogglecam/pip-on or pip=1 in gogglecam.conf. Standalone preload autostart: GOGGLECAM_AUTOSTART=1."
+  "note": "Interposes duss_hal_display_push_frame, reads /data/local/tmp/gogglecam/cam-canvas.shm, composites the UVC MJPEG feed as a PiP or full-screen rectangle into the 1920x1080 ARGB dmabufs, and repushes when the UI is idle. Enable with /data/local/tmp/gogglecam/pip-on or pip=1 in gogglecam.conf. Standalone preload autostart: GOGGLECAM_AUTOSTART=1."
 }

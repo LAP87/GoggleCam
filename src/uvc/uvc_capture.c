@@ -109,138 +109,52 @@ static int gc_read_text(const char *path, char *out, size_t cap)
     return 0;
 }
 
-static int gc_read_hex_attr(const char *dir, const char *name, int *val)
+static int gc_usb_number(const char *dir, const char *name)
 {
-    char path[512], buf[64];
+    char path[544], buf[64], *end;
     snprintf(path, sizeof path, "%s/%s", dir, name);
     if (gc_read_text(path, buf, sizeof buf) != 0)
         return -1;
-    char *end = NULL;
-    long v = strtol(buf, &end, 16);
-    if (end == buf)
-        return -1;
-    *val = (int)v;
-    return 0;
+    long n = strtol(buf, &end, 10);
+    return end != buf && !*end && n > 0 && n <= 999 ? (int)n : -1;
 }
 
-static int gc_read_dec_attr(const char *dir, const char *name, int *val)
+int gc_uvc_scan(const char *root, int vid, int pid, gc_uvc_visit_fn visit, void *user)
 {
-    char path[512], buf[64];
-    snprintf(path, sizeof path, "%s/%s", dir, name);
-    if (gc_read_text(path, buf, sizeof buf) != 0)
-        return -1;
-    char *end = NULL;
-    long v = strtol(buf, &end, 10);
-    if (end == buf)
-        return -1;
-    *val = (int)v;
-    return 0;
-}
-
-static int gc_is_c920_pid(int vid, int pid)
-{
-    if (vid != 0x046d)
-        return 0;
-    switch (pid) {
-    case 0x082d: /* C920 HD Pro Webcam */
-    case 0x0892: /* C920 */
-    case 0x08e5: /* C920 */
-    case 0x085c: /* C920e / related */
-        return 1;
-    default:
-        return 0;
-    }
-}
-
-static int gc_devnode(int bus, int dev, char *out, size_t cap)
-{
-    snprintf(out, cap, "/dev/bus/usb/%03d/%03d", bus, dev);
-    return 0;
-}
-
-int gc_uvc_find_device(char *out, size_t cap, int want_vid, int want_pid,
-                       int allow_any)
-{
-    if (!out || cap < 16)
-        return -1;
-    DIR *d = opendir("/sys/bus/usb/devices");
-    if (!d)
-        return -1;
+    DIR *d = opendir(root);
+    if (!d) return -1;
+    int count = 0;
     struct dirent *de;
-    int found = -1;
-    int any_bus = -1, any_dev = -1;
-
     while ((de = readdir(d)) != NULL) {
-        if (de->d_name[0] == '.')
-            continue;
-        if (strchr(de->d_name, ':'))
-            continue; /* interface entry */
-        char dir[512];
-        snprintf(dir, sizeof dir, "/sys/bus/usb/devices/%s", de->d_name);
-        int vid = -1, pid = -1, bus = -1, dev = -1;
-        if (gc_read_hex_attr(dir, "idVendor", &vid) != 0 ||
-            gc_read_hex_attr(dir, "idProduct", &pid) != 0)
-            continue;
-        if (gc_read_dec_attr(dir, "busnum", &bus) != 0 ||
-            gc_read_dec_attr(dir, "devnum", &dev) != 0)
-            continue;
-        int match = 0;
-        if (want_vid || want_pid)
-            match = (vid == want_vid && (want_pid == 0 || pid == want_pid));
-        else
-            match = gc_is_c920_pid(vid, pid);
-        if (match) {
-            gc_devnode(bus, dev, out, cap);
-            found = 0;
-            break;
-        }
-        if (allow_any && any_bus < 0) {
-            any_bus = bus;
-            any_dev = dev;
-        }
+        if (de->d_name[0] == '.' || strchr(de->d_name, ':')) continue;
+        char dir[512], path[544];
+        int n = snprintf(dir, sizeof dir, "%s/%s", root, de->d_name);
+        if (n < 0 || (size_t)n >= sizeof dir) continue;
+        snprintf(path, sizeof path, "%s/descriptors", dir);
+        FILE *fp = fopen(path, "rb");
+        if (!fp) continue;
+        /* Match the first configuration and size limit used by gc_read_config. */
+        uint8_t dev[18], cfg[4096];
+        size_t nd = fread(dev, 1, sizeof dev, fp);
+        size_t nc = fread(cfg, 1, sizeof cfg, fp);
+        fclose(fp);
+        if (nd != sizeof dev || dev[0] != 18 || dev[1] != 1 ||
+            nc < 9 || cfg[0] != 9 || cfg[1] != 2) continue;
+        int v = dev[8] | (dev[9] << 8), p = dev[10] | (dev[11] << 8);
+        if ((vid && vid != v) || (pid && pid != p)) continue;
+        size_t total = cfg[2] | (cfg[3] << 8);
+        gc_uvc_dev_desc_t desc;
+        gc_uvc_selection_t mode;
+        if (total < 9 || total > nc || gc_uvc_parse_config(cfg, total, &desc) ||
+            !desc.n_alts || gc_uvc_select_format(&desc, 640, 480, 30, &mode)) continue;
+        int bus = gc_usb_number(dir, "busnum"), devnum = gc_usb_number(dir, "devnum");
+        if (bus < 0 || devnum < 0) continue;
+        snprintf(path, sizeof path, "/dev/bus/usb/%03d/%03d", bus, devnum);
+        count++;
+        if (visit(path, v, p, user)) break;
     }
     closedir(d);
-
-    if (found != 0 && allow_any) {
-        /* Find a device with a Video Class interface. */
-        d = opendir("/sys/bus/usb/devices");
-        if (d) {
-            while ((de = readdir(d)) != NULL) {
-                char *colon = strchr(de->d_name, ':');
-                if (!colon)
-                    continue;
-                char parent[128];
-                size_t plen = (size_t)(colon - de->d_name);
-                if (plen >= sizeof parent)
-                    continue;
-                memcpy(parent, de->d_name, plen);
-                parent[plen] = 0;
-                char dir[512], cls[544];
-                snprintf(dir, sizeof dir, "/sys/bus/usb/devices/%s", de->d_name);
-                snprintf(cls, sizeof cls, "%s/bInterfaceClass", dir);
-                char cbuf[32];
-                if (gc_read_text(cls, cbuf, sizeof cbuf) != 0)
-                    continue;
-                if (strtol(cbuf, NULL, 16) != 0x0e)
-                    continue;
-                char pdir[512];
-                snprintf(pdir, sizeof pdir, "/sys/bus/usb/devices/%s", parent);
-                int bus = -1, dev = -1;
-                if (gc_read_dec_attr(pdir, "busnum", &bus) == 0 &&
-                    gc_read_dec_attr(pdir, "devnum", &dev) == 0) {
-                    gc_devnode(bus, dev, out, cap);
-                    found = 0;
-                    break;
-                }
-            }
-            closedir(d);
-        }
-    }
-    if (found != 0 && any_bus >= 0) {
-        (void)any_dev;
-        found = -1;
-    }
-    return found;
+    return count;
 }
 
 static int gc_usbfs_control(int fd, uint8_t req_type, uint8_t req,

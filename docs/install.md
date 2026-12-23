@@ -11,7 +11,7 @@ a USB role experiment goes wrong. Nothing here writes `/system` or partitions.
   your firmware; do not update firmware on a rooted unit without a recovery plan.
 - Host with `adb`, `cc`, `make`, libjpeg headers, and either Android NDK r27c on
   `PATH` or the OpenDJI `opendji-mods-builder` Docker image.
-- Powered USB-C hub, C920, mount as in [hardware.md](hardware.md).
+- Powered USB-C hub, MJPEG UVC webcam, mount as in [hardware.md](hardware.md).
 
 ## 1. Build and host-test
 
@@ -137,14 +137,14 @@ first:
        >/dev/null 2>&1 &)'
    ```
 
-   The daemon will retry every 500 ms for up to 300 s waiting for the C920.
+   The daemon will retry every 500 ms for up to 300 s waiting for a compatible webcam.
    Start `keep_awake` / arm `/data/sysmode/ac103_disable_shutdown` if you want
    to avoid the stock idle suspend/power-off during long bench tests.
 3. Optional: set `logcat` / check `mod.log` once the UI is running.
 
-## 6. Switch to USB host and attach the C920
+## 6. Switch to USB host and attach the webcam
 
-1. Have the powered hub ready (external power on, C920 plugged into its
+1. Have the powered hub ready (external power on, webcam plugged into its
    downstream port).
 2. Put the goggles' USB-C port into host role. **This is the open hardware
    experiment** (see [feasibility.md](feasibility.md)). Start read-only: check
@@ -157,7 +157,7 @@ first:
 3. Plug the hub's upstream USB-C into the goggles. ADB may disappear — that is
    expected in host mode. Wait a few seconds; the daemon's `capture.log`
    (readable after returning to device mode or via a serial/other link) should
-   show `waiting for UVC device` then `start ...` once the C920 enumerates.
+   show `waiting for UVC device` then `start ...` once the webcam enumerates.
 
 ## 7. Observe and stop
 

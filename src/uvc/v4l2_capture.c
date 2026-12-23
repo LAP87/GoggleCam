@@ -106,6 +106,12 @@ gc_v4l2_capture_t *gc_v4l2_capture_open(const char *dev_path,
     c->width = (int)fmt.fmt.pix.width;
     c->height = (int)fmt.fmt.pix.height;
 
+    /* Some cameras expose only fixed intervals and reject S_PARM. */
+    struct v4l2_streamparm parm = { .type = V4L2_BUF_TYPE_VIDEO_CAPTURE };
+    parm.parm.capture.timeperframe.numerator = 1;
+    parm.parm.capture.timeperframe.denominator = (unsigned)c->fps;
+    (void)xioctl(c->fd, VIDIOC_S_PARM, &parm);
+
     struct v4l2_requestbuffers req;
     memset(&req, 0, sizeof req);
     req.count = GC_V4L2_BUFS;

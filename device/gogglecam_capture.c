@@ -1,7 +1,7 @@
 /*
  * gogglecam_capture.c — on-device camera capture daemon for GoggleCam.
  *
- * Grabs MJPEG from a Logitech C920 (usbfs UVC by default, optional V4L2 or
+ * Grabs MJPEG from an MJPEG webcam (usbfs UVC by default, optional V4L2 or
  * a length-prefixed MJPEG file for host development/simulation), decodes to
  * ARGB8888 with the stock libjpeg.so, and publishes into the shared-memory
  * canvas consumed by the in-UI overlay mod.
@@ -313,48 +313,60 @@ static int gc_run_file(gc_app_t *a, const char *input, int loop,
     return rc;
 }
 
+#define USB_ROOT "/sys/bus/usb/devices"
+
+typedef struct {
+    gc_app_t *app;
+    int fps;
+    gc_uvc_capture_t *cap;
+} gc_search_t;
+
+static int gc_try_camera(const char *path, int vid, int pid, void *user)
+{
+    (void)vid; (void)pid;
+    gc_search_t *search = user;
+    if (g_stop) return 1;
+    char err[256] = {0};
+    gc_app_t *a = search->app;
+    gc_uvc_capture_t *cap = gc_uvc_capture_open(path, a->configured_width,
+                                                a->configured_height, search->fps, err, sizeof err);
+    if (cap && gc_uvc_capture_start(cap, gc_on_jpeg, a, err, sizeof err) == 0) {
+        search->cap = cap;
+        return 1;
+    }
+    fprintf(stderr, "gogglecam_capture: %s: %s\n", path, err);
+    if (cap) gc_uvc_capture_close(cap);
+    return 0;
+}
+
+static int gc_list_camera(const char *path, int vid, int pid, void *user)
+{
+    (void)user;
+    printf("%04x:%04x %s MJPEG isochronous\n", vid, pid, path);
+    return 0;
+}
+
 static int gc_run_usbfs(gc_app_t *a, const char *device, int want_vid,
-                        int want_pid, int allow_any, int loop,
+                        int want_pid, int fps,
                         uint64_t max_frames, int duration_s, int wait_device_s)
 {
-    (void)loop;
     long wait_until = gc_now_ms() + (long)wait_device_s * 1000L;
-    char err[256];
-    gc_uvc_capture_t *cap = NULL;
+    gc_search_t search = { a, fps, NULL };
     for (;;) {
-        if (g_stop)
-            return -1;
-        const char *path = device;
-        char found[256];
-        if (!path || !*path) {
-            if (gc_uvc_find_device(found, sizeof found, want_vid, want_pid,
-                                   allow_any) == 0) {
-                path = found;
-            }
-        }
-        if (path && *path) {
-            cap = gc_uvc_capture_open(path, a->configured_width,
-                                      a->configured_height, 30, err, sizeof err);
-            if (cap) {
-                if (gc_uvc_capture_start(cap, gc_on_jpeg, a, err, sizeof err) == 0)
-                    break;
-                fprintf(stderr, "gogglecam_capture: UVC start failed: %s\n", err);
-                gc_uvc_capture_close(cap);
-                cap = NULL;
-            } else {
-                fprintf(stderr, "gogglecam_capture: UVC open failed: %s\n", err);
-            }
-        } else {
-            fprintf(stderr, "gogglecam_capture: no UVC/C920 device found "
-                            "(check USB host mode, powered hub, lsusb)\n");
-        }
+        if (g_stop) return -1;
+        if (device)
+            gc_try_camera(device, 0, 0, &search);
+        else if (gc_uvc_scan(USB_ROOT, want_vid, want_pid, gc_try_camera, &search) <= 0)
+            fprintf(stderr, "gogglecam_capture: no matching MJPEG webcam found (check host mode and sysfs access)\n");
+        if (search.cap) break;
         if (wait_device_s <= 0 || gc_now_ms() >= wait_until)
             return -1;
         if (gc_state_file_exists("capture-off"))
             return -1;
-        gc_log(a->log_path, "waiting for UVC device (%s)", path ? path : "auto");
+        gc_log(a->log_path, "waiting for UVC device (%s)", device ? device : "auto");
         usleep(500000);
     }
+    gc_uvc_capture_t *cap = search.cap;
     printf("gogglecam_capture: %s\n", gc_uvc_capture_description(cap));
     fflush(stdout);
     gc_log(a->log_path, "start %s", gc_uvc_capture_description(cap));
@@ -390,14 +402,14 @@ static int gc_run_usbfs(gc_app_t *a, const char *device, int want_vid,
     return rc;
 }
 
-static int gc_run_v4l2(gc_app_t *a, const char *device, uint64_t max_frames,
+static int gc_run_v4l2(gc_app_t *a, const char *device, int fps, uint64_t max_frames,
                        int duration_s)
 {
     if (!device || !*device)
         device = "/dev/video0";
     char err[256];
     gc_v4l2_capture_t *cap = gc_v4l2_capture_open(device, a->configured_width,
-                                                  a->configured_height, 30,
+                                                  a->configured_height, fps,
                                                   err, sizeof err);
     if (!cap) {
         fprintf(stderr, "gogglecam_capture: V4L2 open failed: %s\n", err);
@@ -435,8 +447,9 @@ static void usage(void)
             "  --source usbfs|v4l2|file   capture backend (default usbfs)\n"
             "  --device PATH              /dev/bus/usb/BBB/DDD or /dev/videoN\n"
             "  --input PATH               length-prefixed MJPEG frames for --source file\n"
-            "  --vid HEX --pid HEX        override USB VID/PID (default C920 family)\n"
-            "  --any-uvc                  accept any USB Video Class device\n"
+            "  --vid HEX --pid HEX        filter by vendor and/or product\n"
+            "  --list                     list MJPEG USB candidates without opening them\n"
+            "  --any-uvc                  scan all brands (default)\n"
             "  --width N --height N       canvas/capture size (default 640x480)\n"
             "  --fps N                    requested capture fps (default 30)\n"
             "  --shm PATH                 shared canvas path\n"
@@ -459,7 +472,7 @@ int main(int argc, char **argv)
     const char *log_path = NULL;
     const char *status_path = NULL;
     int width = 640, height = 480, fps = 30;
-    int want_vid = 0, want_pid = 0, allow_any = 0, loop = 0;
+    int want_vid = 0, want_pid = 0, list = 0, loop = 0;
     int duration_s = 0;
     int wait_device_s = 0;
     uint64_t max_frames = 0;
@@ -477,13 +490,25 @@ int main(int argc, char **argv)
         else if (!strcmp(a, "--status")) status_path = NEED_ARG();
         else if (!strcmp(a, "--width")) { const char *v2 = NEED_ARG(); if (v2) width = atoi(v2); }
         else if (!strcmp(a, "--height")) { const char *v2 = NEED_ARG(); if (v2) height = atoi(v2); }
-        else if (!strcmp(a, "--fps")) { const char *v2 = NEED_ARG(); if (v2) fps = atoi(v2); }
-        else if (!strcmp(a, "--vid")) { const char *v2 = NEED_ARG(); if (v2) want_vid = (int)strtol(v2, NULL, 16); }
-        else if (!strcmp(a, "--pid")) { const char *v2 = NEED_ARG(); if (v2) want_pid = (int)strtol(v2, NULL, 16); }
+        else if (!strcmp(a, "--fps") || !strcmp(a, "--vid") || !strcmp(a, "--pid")) {
+            int rate = !strcmp(a, "--fps");
+            const char *value = NEED_ARG();
+            char *end;
+            if (!value) return 2;
+            long number = strtol(value, &end, rate ? 10 : 16);
+            if (*end || number < 1 || number > (rate ? 10000000 : 65535)) {
+                fprintf(stderr, "invalid value for %s\n", a);
+                return 2;
+            }
+            if (rate) fps = (int)number;
+            else if (!strcmp(a, "--vid")) want_vid = (int)number;
+            else want_pid = (int)number;
+        }
         else if (!strcmp(a, "--duration")) { const char *v2 = NEED_ARG(); if (v2) duration_s = atoi(v2); }
         else if (!strcmp(a, "--max-frames")) { const char *v2 = NEED_ARG(); if (v2) max_frames = strtoull(v2, NULL, 10); }
         else if (!strcmp(a, "--wait-device")) { const char *v2 = NEED_ARG(); if (v2) wait_device_s = atoi(v2); }
-        else if (!strcmp(a, "--any-uvc")) allow_any = 1;
+        else if (!strcmp(a, "--any-uvc")) continue;
+        else if (!strcmp(a, "--list")) { list = 1; continue; }
         else if (!strcmp(a, "--loop")) loop = 1;
         else if (!strcmp(a, "--help") || !strcmp(a, "-h")) { usage(); return 0; }
         else { fprintf(stderr, "unknown arg: %s\n", a); usage(); return 2; }
@@ -494,7 +519,16 @@ int main(int argc, char **argv)
             return 2;
         }
     }
-    (void)fps;
+    if (device && (want_vid || want_pid || list)) {
+        fprintf(stderr, "--device cannot be combined with --list or USB filters\n");
+        return 2;
+    }
+    if (list) {
+        int count = gc_uvc_scan(USB_ROOT, want_vid, want_pid, gc_list_camera, NULL);
+        if (count < 0) { perror(USB_ROOT); return 1; }
+        if (!count) fprintf(stderr, "No matching MJPEG webcams found.\n");
+        return 0;
+    }
     if (width < 1) width = 640;
     if (height < 1) height = 480;
     if ((uint32_t)width > GC_CANVAS_MAX_W || (uint32_t)height > GC_CANVAS_MAX_H) {
@@ -525,9 +559,9 @@ int main(int argc, char **argv)
             rc = gc_run_file(&app, input, loop, max_frames, duration_s);
         }
     } else if (!strcmp(source, "v4l2")) {
-        rc = gc_run_v4l2(&app, device, max_frames, duration_s);
+        rc = gc_run_v4l2(&app, device, fps, max_frames, duration_s);
     } else {
-        rc = gc_run_usbfs(&app, device, want_vid, want_pid, allow_any, loop,
+        rc = gc_run_usbfs(&app, device, want_vid, want_pid, fps,
                           max_frames, duration_s, wait_device_s);
     }
     gc_write_status(&app);

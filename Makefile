@@ -36,7 +36,7 @@ $(BUILD)/gogglecam_capture_host: device/gogglecam_capture.c $(CANVAS_SRC) $(PIP_
 		$(UVC_PROTO_SRC) $(MJPEG_SRC) $(UVC_SRC) $(V4L2_SRC) $(MOD_CORE_SRC) | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -o $@ $^ $(LDLIBS)
 
-$(BUILD)/test_uvc_proto: tests/test_uvc_proto.c $(UVC_PROTO_SRC) | $(BUILD)
+$(BUILD)/test_uvc_proto: tests/test_uvc_proto.c $(UVC_PROTO_SRC) $(UVC_SRC) | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -o $@ $^
 
 $(BUILD)/test_canvas: tests/test_canvas.c $(CANVAS_SRC) | $(BUILD)
