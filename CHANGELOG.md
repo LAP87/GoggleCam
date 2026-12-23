@@ -29,6 +29,11 @@
   see findings). Verified on physical G2 and G3: 3×320×240 fixture decodes
   with `frames=3 drops=0` and `check_canvas` passes; 60×640×480 on G2 runs
   ~24 fps wall (~41 ms/frame).
+- N3 live bring-up: fw 0900/29024 rooted via OpenDJI MI4 blackbox RCE +
+  `boot-adb.sh`; probe confirms built-in `uvcvideo`, 1920×1080 GRAP0 display,
+  SELinux restrictions (exact device nodes still openable), and physical
+  fixture decode 60×640×480 in 1.54 s (~39 fps) with `drops=0`; deploy to
+  `/data/local/tmp/gogglecam` verified.
 - G2 storage support: `gc_mod_state_dir()` defaults to `/data/gogglecam` on
   `e3t_zv900` (fallback for the initial enforcing-looking diagnostic boot;
   later re-check showed G2 runtime-permissive with `/data/local/tmp` working),

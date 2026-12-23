@@ -45,16 +45,20 @@ are designed to settle those questions quickly, before any UI mod is loaded.
    0x20/0x40): both decode 3×320×240 with `frames=3 drops=0` and publish a
    readable canvas. Still to verify with a real UVC camera stream.
 
-   **Live G2/G3 probe results (2026-12-23):** both have `uvcvideo` built into
-   the kernel (`/sys/module/uvcvideo`), no `uvcvideo.ko` file; G2's
-   `/dev/video0` is the `dwc3-gadget` node, not a capture device; G2's USB-C
-   role is `peripheral/as_ufp` while ADB is on the PC cable. G2 was
+   **Live G2/G3/N3 probe results (2026-12-23):** all three have `uvcvideo`
+   built into the kernel (`/sys/module/uvcvideo`), no `uvcvideo.ko` file;
+   G2's `/dev/video0` is the `dwc3-gadget` node, not a capture device; G3/N3
+   `/dev/video1..20` are internal E3T camera nodes. G2/G3 were
    runtime-permissive on the later re-check (`getenforce` Permissive,
    `/sys/fs/selinux/enforce=0`) even though cmdline says `enforcing`; an
-   earlier diagnostic-boot window looked enforcing and blocked `/data/local/tmp`
-   (hence the `/data/gogglecam` fallback). No C920 was attached; USB host
-   role/VBUS and live UVC capture remain open. G2 decoded a 640×480 file
-   fixture at ~24 fps wall (~41 ms/frame) on its ~800 MHz A55 core.
+   earlier G2 diagnostic-boot window looked enforcing and blocked
+   `/data/local/tmp` (hence the `/data/gogglecam` fallback). N3 (`fw 0900`,
+   `29024`) was rooted via the OpenDJI MI4 blackbox RCE; SELinux denies
+   `getenforce`/`setenforce` and `/dev` directory listing, but
+   `/data/local/tmp` and exact device-node paths work. All three decoded a
+   640×480 file fixture: G2 ~24 fps wall (~41 ms/frame), N3 ~39 fps wall
+   (1.54 s for 60 frames), both with `drops=0`. No C920 was attached to a
+   goggle; USB host role/VBUS and live UVC capture remain open.
 6. **Mod interposition order in `dji_glasses`.** `mod_gogglecam.so` must be in
    the preload set before `libduml_hal`/display calls, like OpenDJI
    `display-hook`. If OpenDJI `sdr-view` / `analog-menu` also composite into

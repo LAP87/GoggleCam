@@ -28,14 +28,17 @@
 
 ## M2 — On-device direct UVC on N3 and G2
 
-- [ ] Run `tools/probe.sh` on N3 `0900` and G2 V01.05; record kernel config,
-      usbfs permissions, USB role state.
+- [x] Run `tools/probe.sh` on N3 `0900`, G2 `19109`, G3 `38460`; record kernel
+      UVC built-in, display, USB role state and SELinux behavior.
+- [x] Root/ADB + physical aarch64 fixture decode on G2, G3 and N3
+      (`frames=3/60 drops=0`, canvas readable; N3 ~39 fps vs G2 ~24 fps at
+      640×480).
 - [ ] Determine and document the host-role trigger on N3 and G2 (without
       bricking), and VBUS behavior (powered hub BOM).
-- [ ] Run daemon on N3 / G2 with C920 (bench), collect `capture.status` and
-      frame timing.
+- [ ] Run daemon on N3 / G2 with C920 attached via powered OTG hub (bench),
+      collect `capture.status` and frame timing.
 - [ ] Measure glass-to-lens latency and CPU usage; tune defaults (resolution,
-      fps, ring depth).
+      fps, ring depth; 30 fps may need decimation on G2).
 
 ## M3 — Overlay on device
 
