@@ -452,7 +452,10 @@ int main(int argc, char **argv)
     const char *source = "usbfs";
     const char *device = NULL;
     const char *input = NULL;
-    const char *shm_path = GC_CANVAS_DEFAULT_PATH;
+    char default_shm[256];
+    snprintf(default_shm, sizeof default_shm, "%s/cam-canvas.shm",
+             gc_mod_state_dir());
+    const char *shm_path = default_shm;
     const char *log_path = NULL;
     const char *status_path = NULL;
     int width = 640, height = 480, fps = 30;

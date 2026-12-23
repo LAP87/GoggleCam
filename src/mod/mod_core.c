@@ -32,7 +32,30 @@ static void gc_set_str(char *dst, size_t cap, const char *src)
 const char *gc_mod_state_dir(void)
 {
     const char *d = getenv("GOGGLECAM_DIR");
-    return (d && *d) ? d : GC_MOD_DIR;
+    if (d && *d)
+        return d;
+    /* G2 (e3t_zv900) fw 19109 denies su:s0 access to /data/local/tmp; /data
+     * root is writable from the root shell.  Keep the OpenDJI tmp convention
+     * on N3/G3 (and on hosts without /system/build.prop). */
+    static char dir[128];
+    static int resolved;
+    if (!resolved) {
+        snprintf(dir, sizeof dir, "%s", GC_MOD_DIR);
+        FILE *f = fopen("/system/build.prop", "r");
+        if (f) {
+            char line[256];
+            while (fgets(line, sizeof line, f)) {
+                if (strstr(line, "ro.product.name=e3t_zv900") ||
+                    strstr(line, "ro.product.device=e3t_zv900")) {
+                    snprintf(dir, sizeof dir, "/data/gogglecam");
+                    break;
+                }
+            }
+            fclose(f);
+        }
+        resolved = 1;
+    }
+    return dir;
 }
 
 int gc_state_file_exists(const char *name)

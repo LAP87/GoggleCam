@@ -124,11 +124,13 @@ typedef struct {
   `pixels[active]`, re-load `seq`; success iff unchanged and even. Retries
   `max_tries` (default 3). Validates magic/version/format/dimensions.
 - File size must be ≥ `sizeof(gc_canvas_shm_t)` (~7.4 MiB). Default path:
-  `/data/local/tmp/gogglecam/cam-canvas.shm`.
+  `<state-dir>/cam-canvas.shm`, where the state dir is
+  `/data/local/tmp/gogglecam` on N3/G3 and `/data/gogglecam` on G2
+  (`GOGGLECAM_DIR` overrides it).
 
 ## 4. Overlay mod config and flags
 
-Config: `/data/local/tmp/gogglecam/gogglecam.conf` (reloaded every 250 ms):
+Config: `<state-dir>/gogglecam.conf` (reloaded every 250 ms):
 
 | Key | Values | Default |
 |---|---|---|
@@ -141,13 +143,13 @@ Config: `/data/local/tmp/gogglecam/gogglecam.conf` (reloaded every 250 ms):
 | `border_color` | `0xAARRGGBB` (border drawn opaque) | `0xFF2FD3C8` |
 | `bg_color` | fullscreen letterbox colour `0xAARRGGBB` | `0xFF000000` |
 | `alpha` | 0..255 source opacity (blends over destination) | `255` |
-| `shm` / `shm_path` | canvas path | `/data/local/tmp/gogglecam/cam-canvas.shm` |
+| `shm` / `shm_path` | canvas path | `<state-dir>/cam-canvas.shm` |
 
-Runtime flags (take precedence over config):
+Runtime flags (take precedence over config), all under `<state-dir>`:
 
-- `/data/local/tmp/gogglecam/pip-on` → enabled
-- `/data/local/tmp/gogglecam/pip-off` → disabled (wins over `pip-on`)
-- `/data/local/tmp/gogglecam/capture-off` → capture daemon stops its loop
+- `pip-on` → enabled
+- `pip-off` → disabled (wins over `pip-on`)
+- `capture-off` → capture daemon stops its loop
 
 Mod runtime behavior:
 

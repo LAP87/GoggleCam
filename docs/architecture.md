@@ -134,7 +134,8 @@ bandwidth (~2–8 Mbit/s typical) and decode cost low while PiP is small.
 
 ## 7. Failure and recovery model
 
-- All on-device writes live under `/data/local/tmp/gogglecam/` (never
+- All on-device writes live under the state directory
+  (`/data/local/tmp/gogglecam/` on N3/G3, `/data/gogglecam/` on G2; never
   `/system`; no partition writes).
 - Capture stops cleanly on `SIGTERM`/`SIGINT`, `capture-off` flag, duration, or
   USB disconnect.

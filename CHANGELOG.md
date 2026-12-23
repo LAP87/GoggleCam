@@ -22,6 +22,13 @@
   helper, example config.
 - Device libjpeg: Android/AOSP `jpeg_source_mgr` extended layout support with
   compile-time offset asserts (found via live decode test on a connected G3;
-  see findings).
+  see findings). Verified on physical G2 and G3: 3×320×240 fixture decodes
+  with `frames=3 drops=0` and `check_canvas` passes; 60×640×480 on G2 runs
+  ~24 fps wall (~41 ms/frame).
+- G2 storage support: `gc_mod_state_dir()` defaults to `/data/gogglecam` on
+  `e3t_zv900` (fw 19109 blocks `/data/local/tmp` from su:s0), deploy/probe
+  scripts choose path per product and accept `ADB_TRANSPORT`; live G2 probe
+  shows built-in `uvcvideo` 1.1.1 and confirms `/dev/video0` is `dwc3-gadget`
+  (not a capture camera).
 - Docs: architecture, feasibility/bench checklist, hardware, protocol,
   install, roadmap; static recon findings note.

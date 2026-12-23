@@ -31,7 +31,8 @@ With ADB connected and the unit booted normally (set `ANDROID_SERIAL=<serial>`
 if more than one adb device is attached):
 
 ```sh
-ANDROID_SERIAL=<serial> ./tools/probe_adb.sh   # -> gogglecam-probe.txt
+ADB_TRANSPORT=<id> ./tools/probe_adb.sh        # -> gogglecam-probe.txt
+# or ANDROID_SERIAL=<serial> if only one device is attached
 # or manually:
 adb push tools/probe.sh /data/local/tmp/gogglecam_probe.sh
 adb shell sh /data/local/tmp/gogglecam_probe.sh > gogglecam-probe.txt
@@ -62,14 +63,21 @@ before touching the goggles.
 ./tools/deploy.sh
 ```
 
-This creates `/data/local/tmp/gogglecam/` with:
+This creates the state directory with:
 
 - `gogglecam_capture` (executable)
 - `mod_gogglecam.so`
 - `gogglecam.conf` (copy of `tools/gogglecam.conf.example`, PIP off by default)
 - `capture-off` (safety flag; remove to allow capture)
 
-Edit `gogglecam.conf` as desired (see [protocol.md](protocol.md#4-overlay-mod-config-and-flags)).
+The state directory is **`/data/local/tmp/gogglecam`** on N3/G3 and
+**`/data/gogglecam`** on G2 (`e3t_zv900` fw 19109 denies su:s0 access to
+`/data/local/tmp`; `/data` root is writable). `GOGGLECAM_DIR=/path` overrides
+the default for both the daemon and mod. When two goggles share an adb serial,
+select the target with `ADB_TRANSPORT=<transport_id>` (see `adb devices -l`).
+
+Edit `gogglecam.conf` in the state directory (`/data/gogglecam/gogglecam.conf`
+on G2) as desired (see [protocol.md](protocol.md#4-overlay-mod-config-and-flags)).
 For example to enable PIP in the top-right at 480×360:
 
 ```ini
@@ -120,6 +128,7 @@ first:
    wait-for-device:
 
    ```sh
+   # state dir: /data/local/tmp/gogglecam on N3/G3, /data/gogglecam on G2
    adb shell 'cd /data/local/tmp/gogglecam && rm -f capture-off && \
      (setsid ./gogglecam_capture --source usbfs --width 640 --height 480 \
        --wait-device 300 --log /data/local/tmp/gogglecam/capture.log \

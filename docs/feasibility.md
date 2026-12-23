@@ -40,12 +40,18 @@ are designed to settle those questions quickly, before any UI mod is loaded.
    be on a Linux PC with the C920 attached (`gogglecam_capture --source usbfs`),
    where `dmesg` / `lsusb -v` can corroborate descriptors, before testing on
    the goggles.
-5. **libjpeg 6b `dlopen`.** The ABI was derived statically and partly tested on
-   a connected G3: that run found the stock AOSP `jpeg_source_mgr` has extra
-   fields (callbacks at 0x20/0x40) and the decoder now uses the Android layout
-   with compile-time offset asserts. Re-test the fixed binary on the next
-   connected unit and verify `frames=...` plus a non-black centre pixel in the
-   shm canvas.
+5. **libjpeg 6b `dlopen`.** Verified on physical G2 and G3 with a file-source
+   fixture after fixing the AOSP `jpeg_source_mgr` layout (callbacks at
+   0x20/0x40): both decode 3×320×240 with `frames=3 drops=0` and publish a
+   readable canvas. Still to verify with a real UVC camera stream.
+
+   **Live G2/G3 probe results (2026-12-23):** both have `uvcvideo` built into
+   the kernel (`/sys/module/uvcvideo`), no `uvcvideo.ko` file; G2's
+   `/dev/video0` is the `dwc3-gadget` node, not a capture device; G2 fw 19109
+   denies su:s0 access to `/data/local/tmp` (use `/data/gogglecam`), and its
+   USB-C role is `peripheral/as_ufp` while ADB is on the PC cable. No C920 was
+   attached; USB host role/VBUS and live UVC capture remain open. G2 decoded a
+   640×480 file fixture at ~24 fps wall (~41 ms/frame) on its ~800 MHz A55 core.
 6. **Mod interposition order in `dji_glasses`.** `mod_gogglecam.so` must be in
    the preload set before `libduml_hal`/display calls, like OpenDJI
    `display-hook`. If OpenDJI `sdr-view` / `analog-menu` also composite into

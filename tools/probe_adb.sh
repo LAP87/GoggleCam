@@ -4,14 +4,23 @@
 set -eu
 cd "$(dirname "$0")/.."
 OUT="${1:-gogglecam-probe.txt}"
-# Use ANDROID_SERIAL=<serial> when more than one adb device is attached.
+# Use ANDROID_SERIAL=<serial> (or ADB_TRANSPORT=<id>) when more than one adb
+# device is attached.
 adb_cmd() {
-    if [ -n "${ANDROID_SERIAL:-}" ]; then
+    if [ -n "${ADB_TRANSPORT:-}" ]; then
+        adb -t "$ADB_TRANSPORT" "$@"
+    elif [ -n "${ANDROID_SERIAL:-}" ]; then
         adb -s "$ANDROID_SERIAL" "$@"
     else
         adb "$@"
     fi
 }
-adb_cmd push tools/probe.sh /data/local/tmp/gogglecam_probe.sh >/dev/null
-adb_cmd shell sh /data/local/tmp/gogglecam_probe.sh > "$OUT" 2>&1 || true
+# G2 fw 19109 denies su:s0 access to /data/local/tmp; use /data there.
+PRODUCT="$(adb_cmd shell getprop ro.product.name 2>/dev/null | tr -d '\r\n ')"
+case "$PRODUCT" in
+    e3t_zv900) REMOTE=/data/gogglecam_probe.sh ;;
+    *) REMOTE=/data/local/tmp/gogglecam_probe.sh ;;
+esac
+adb_cmd push tools/probe.sh "$REMOTE" >/dev/null
+adb_cmd shell sh "$REMOTE" > "$OUT" 2>&1 || true
 echo "saved $OUT ($(wc -l < "$OUT") lines)"
