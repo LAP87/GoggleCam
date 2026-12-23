@@ -1,0 +1,58 @@
+# Roadmap
+
+## M0 — Recon & host prototype (done, 2026-12-23)
+
+- [x] Static recon of N3 `0900` / G2 `0112` images: no `uvcvideo.ko`,
+      `libjpeg.so` 6b ABI, display GRAP0 1920×1080.
+- [x] UVC descriptor parser + MJPEG payload reassembler with host tests.
+- [x] usbfs isochronous capture backend + optional V4L2 backend.
+- [x] MJPEG → ARGB decoder using stock libjpeg ABI (vendored 6b headers,
+      `dlopen` on device) + host tests.
+- [x] Double-buffered lock-free shm canvas + concurrency test.
+- [x] PiP/full-screen compositor with corners, border, alpha, letterbox tests.
+- [x] Overlay mod (OpenDJI-compatible + direct preload) cross-built.
+- [x] Read-only probe script, deploy helper, docs.
+
+## M1 — PC bring-up with a real C920
+
+- [ ] `gogglecam_capture --source usbfs` on Linux/PC with C920; verify probe,
+      commit, alt selection, 640×480@30 MJPEG reassembly and decode.
+- [ ] Check C920 quirk list: 1080p MJPEG frame sizes, `dwMaxPayloadTransferSize`
+      vs alt table, UVC 1.0 vs 1.1 `GET_LEN`.
+- [ ] Add a `--fourcc`/H.264 option? (only if MJPEG decode is too slow.)
+
+## M2 — On-device direct UVC on N3 and G2
+
+- [ ] Run `tools/probe.sh` on N3 `0900` and G2 V01.05; record kernel config,
+      usbfs permissions, USB role state.
+- [ ] Determine and document the host-role trigger on N3 and G2 (without
+      bricking), and VBUS behavior (powered hub BOM).
+- [ ] Run daemon on N3 / G2 with C920 (bench), collect `capture.status` and
+      frame timing.
+- [ ] Measure glass-to-lens latency and CPU usage; tune defaults (resolution,
+      fps, ring depth).
+
+## M3 — Overlay on device
+
+- [ ] Load `mod_gogglecam.so` into `dji_glasses` (odji loader or direct
+      preload); verify PiP over stock UI and exact restore on `pip-off`.
+- [ ] Verify no crash / flicker / display errors over 10+ min soak.
+- [ ] Fix any interaction with OpenDJI `display-hook` / `sdr-view` pre-push
+      callbacks (chained hook if necessary).
+
+## M4 — Pilot + observer over flight/analog
+
+- [ ] PiP over the N3 analog view (`sdr-view` / `analog-menu`) and G2 analog
+      fullscreen; verify GRAP0 overlay ordering.
+- [ ] In-goggles controls (existing buttons/key chords) for PiP on/off, corner,
+      size; persist in `gogglecam.conf`.
+- [ ] Optional: menu entry integration with OpenDJI `menu-inject`/`analog-menu`.
+
+## M5 — Stretch
+
+- [ ] UAC microphone capture (C920 mic) to the goggles' audio path? (research;
+      likely separate and risky).
+- [ ] UVC camera controls (brightness/contrast/autofocus) via class requests.
+- [ ] G2 VIDEO0 plane mode to leave GRAP0 OSD untouched for full-screen.
+- [ ] 3D-printable mount models and field notes.
+- [ ] H.264 capture from C920 → hardware decoder path (lower CPU/higher res).

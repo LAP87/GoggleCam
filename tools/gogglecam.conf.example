@@ -1,0 +1,25 @@
+# GoggleCam overlay config
+# Copy to /data/local/tmp/gogglecam/gogglecam.conf on the goggles.
+# Runtime toggle: touch /data/local/tmp/gogglecam/pip-on (or pip=1 below);
+# remove pip-on or touch pip-off to restore the stock screen.
+
+pip=0
+
+# top-right (default), top-left, bottom-right, bottom-left, center
+corner=top-right
+
+# pip = small overlay (pilot + observer), full = full-screen webcam view
+mode=pip
+
+# pixels from the screen edge to the outer border
+margin=24
+
+# PIP content width in pixels (16:12 source -> 480x360); 0 = screen_width/4
+width=480
+
+border=3
+border_color=0xFF2FD3C8
+alpha=255
+bg_color=0xFF000000
+
+shm=/data/local/tmp/gogglecam/cam-canvas.shm

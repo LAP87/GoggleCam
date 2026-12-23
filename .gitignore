@@ -1,0 +1,9 @@
+build/
+*.o
+*.so
+*.a
+*.log
+*.shm
+*.ppm
+__pycache__/
+.DS_Store
