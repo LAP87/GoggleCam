@@ -82,3 +82,12 @@ mod:
 
 clean:
 	rm -rf $(BUILD)
+
+# Run in a checkout under Tinkerglass mods-external/.
+TG_ROOT ?= ../..
+.PHONY: test-tinkerglass
+test-tinkerglass: $(BUILD)/make_fixture
+	$(CC) $(CPPFLAGS) $(CFLAGS) -Igen -I$(TG_ROOT)/device/sdk -I$(TG_ROOT)/device/lib/ui \
+		-o $(BUILD)/test_tinkerglass tests/test_tinkerglass.c $(MJPEG_SRC) $(LDLIBS)
+	$(BUILD)/make_fixture $(BUILD)/preview.fixture 1 320 240
+	$(BUILD)/test_tinkerglass

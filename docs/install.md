@@ -102,7 +102,7 @@ push is resolved. Two supported patterns:
   interposing preload set (same as OpenDJI `display-hook`) so its
   `duss_hal_display_push_frame()` wrapper is in place before `libduml_hal` calls
   are bound. The mod exports `odji_mod_entry()`, so the loader's API check and
-  crash guard work. You may need to merge `mod.json` with your manifest.
+  crash guard work. You may need to merge `standalone-mod.json` with your manifest.
 - **Direct preload:** launch `dji_glasses` with
   `LD_PRELOAD=/data/local/tmp/gogglecam/mod_gogglecam.so` (and
   `GOGGLECAM_AUTOSTART=1` in the environment). Use the same launch/preload

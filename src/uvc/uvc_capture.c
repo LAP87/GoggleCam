@@ -537,7 +537,8 @@ int gc_uvc_capture_poll(gc_uvc_capture_t *c)
     if (c->fatal)
         return -1;
     int reaped = 0;
-    for (;;) {
+    /* A busy USB queue must yield to the viewer for Back and the stale-frame check. */
+    for (int i = 0; i < GC_URB_COUNT; i++) {
         struct usbdevfs_urb *reaped_urb = NULL;
         int rc = ioctl(c->fd, USBDEVFS_REAPURBNDELAY, &reaped_urb);
         if (rc < 0) {

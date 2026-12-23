@@ -1,0 +1,9 @@
+{
+  "gogglecam": {
+    "usb_root": "/sys/bus/usb/devices",
+    "width": 640,
+    "height": 480,
+    "fps": 15,
+    "stall_ms": 1500
+  }
+}

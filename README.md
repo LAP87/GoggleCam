@@ -1,5 +1,44 @@
 # GoggleCam
 
+## Tinkerglass N3 alpha
+
+This branch builds a menu app for the N3 (`zv300`, target firmware 01.00.0900).
+It uses the Tinkerglass UI library in a separate process. The popup owns the
+buttons until Back. The standalone preload, capture daemon and PiP controls
+described below are separate and are not installed by the mod ZIP.
+
+From the Tinkerglass checkout with this branch in `mods-external/gogglecam`:
+
+```sh
+pnpm tg dev pack --dir=mods-external/gogglecam --platform=zv300
+make -C mods-external/gogglecam test test-tinkerglass
+```
+
+The output is `out/tinkerglass-mod-zv300.zip`. GoggleCam source is MIT.
+The packaged binary includes the Tinkerglass AGPL UI library (see
+[tinkerglass/COPYING](tinkerglass/COPYING)). The JPEG headers are documented
+in [third_party/libjpeg6b](third_party/libjpeg6b/README.md).
+
+### Bench procedure
+
+Keep the aircraft off. The N3 installation is persistent. Leave automatic
+startup off. Install the local mod ZIP while connected to the computer,
+start Tinkerglass and open Mods → GoggleCam on the goggles. Disconnect
+from the web app, unplug the computer, then attach the camera via a
+self-powered USB-C OTG data hub. Host mode interrupts ADB. This app
+does not force a role switch or change USB power settings.
+
+Press OK to scan and start an isochronous UVC MJPEG stream. The requested
+mode is 640×480 at 15 fps. OK retries, Back closes. A stall of 1.5 seconds
+clears the preview when the event loop is responsive. Reconnect the PC
+after removing the hub to uninstall. Never use the preview for flight.
+
+Host tests simulate USB, keys and display with a JPEG fixture. N3 host-role
+negotiation, USB permissions, on-device decoder ABI, frame rate and display
+are unverified. A powered hub supplies the camera, but cannot guarantee host mode.
+
+## Standalone GoggleCam
+
 **Strap an MJPEG-capable UVC webcam onto DJI Goggles N3 / Goggles 2 and use it as a live view — optionally as a picture‑in‑picture over the flight view so you can be pilot and spotter/observer at the same time.**
 
 > **Status: day‑0 prototype (2026‑12‑23).** The protocol/canvas/PiP/decoder pipeline is implemented and host‑tested, and the aarch64/bionic capture daemon and overlay mod cross‑compile. It has **not yet been run on physical N3/G2 hardware** — first do the read‑only [probe](tools/probe.sh) and the bench steps in [docs/feasibility.md](docs/feasibility.md). Owned hardware only; see [SECURITY.md](SECURITY.md).
