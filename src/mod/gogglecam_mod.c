@@ -4,7 +4,7 @@
  * Loads via the OpenDJI odji loader (odji_mod_entry) or as a direct
  * LD_PRELOAD with GOGGLECAM_AUTOSTART=1.  Interposes
  * duss_hal_display_push_frame(), composites the latest camera frame from
- * /data/local/tmp/gogglecam/cam-canvas.shm into the stock 1920x1080 ARGB
+ * <state-dir>/cam-canvas.shm into the stock 1920x1080 ARGB
  * dmabuf surfaces (PIP or full-screen), and repushes when the stock UI is
  * idle.  While disabled it restores the backed-up stock pixels.
  *

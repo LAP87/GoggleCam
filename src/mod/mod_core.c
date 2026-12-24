@@ -35,23 +35,31 @@ const char *gc_mod_state_dir(void)
     if (d && *d)
         return d;
     /* G2 (e3t_zv900) fw 19109 denies su:s0 access to /data/local/tmp; /data
-     * root is writable from the root shell.  Keep the OpenDJI tmp convention
-     * on N3/G3 (and on hosts without /system/build.prop). */
+     * root is writable from the root shell.  Some N3 builds (fw 1000+/build
+     * 38448) also deny /data/local/tmp to su:s0; /data/local/gogglecam is
+     * system_data_file, accessible to both su and dji_glasses.  Keep the
+     * OpenDJI tmp convention on hosts without /system/build.prop. */
     static char dir[128];
     static int resolved;
     if (!resolved) {
         snprintf(dir, sizeof dir, "%s", GC_MOD_DIR);
         FILE *f = fopen("/system/build.prop", "r");
         if (f) {
+            int is_g2 = 0;
             char line[256];
             while (fgets(line, sizeof line, f)) {
                 if (strstr(line, "ro.product.name=e3t_zv900") ||
                     strstr(line, "ro.product.device=e3t_zv900")) {
-                    snprintf(dir, sizeof dir, "/data/gogglecam");
+                    is_g2 = 1;
                     break;
                 }
             }
             fclose(f);
+            if (is_g2) {
+                snprintf(dir, sizeof dir, "/data/gogglecam");
+            } else if (access("/data/local/tmp", X_OK | W_OK) != 0) {
+                snprintf(dir, sizeof dir, "/data/local/gogglecam");
+            }
         }
         resolved = 1;
     }

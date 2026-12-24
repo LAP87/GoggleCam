@@ -9,9 +9,10 @@ It is not affiliated with or endorsed by DJI.
 - No DJI firmware binaries, keys, calibration data, or flight logs are included
   or redistributed in this repository.
 - The code does not write `/system`, boot, radio, or calibration partitions.
-  On-device writes are under `/data/local/tmp/gogglecam/` and the UI process's
-  own framebuffer mappings; no persistent USB-role setting is written by
-  GoggleCam itself.
+  On-device writes are under the state directory (`/data/local/tmp/gogglecam/`
+  when writable, `/data/local/gogglecam/`, or `/data/gogglecam/` on G2) and the
+  UI process's own framebuffer mappings; no persistent USB-role setting is
+  written by GoggleCam itself.
 
 ## Risks
 

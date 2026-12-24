@@ -125,9 +125,10 @@ typedef struct {
   `max_tries` (default 3). Validates magic/version/format/dimensions.
 - File size must be ≥ `sizeof(gc_canvas_shm_t)` (~7.4 MiB). Default path:
   `<state-dir>/cam-canvas.shm`, where the state dir is
-  `/data/local/tmp/gogglecam` on N3/G3 and `/data/gogglecam` on G2 (fallback
-  that also works when G2 `/data/local/tmp` is denied; `GOGGLECAM_DIR`
-  overrides it).
+  `/data/local/tmp/gogglecam` on N3/G3 when accessible to the process,
+  `/data/local/gogglecam` on N3 builds that deny `/data/local/tmp` to
+  `su:s0` (live on build 38448), and `/data/gogglecam` on G2;
+  `GOGGLECAM_DIR` overrides it.
 
 ## 4. Overlay mod config and flags
 
@@ -166,7 +167,7 @@ Mod runtime behavior:
 - Worker repush: when a new camera `frame_id` arrives and the stock UI has been
   idle ≥18 ms, calls the real push with the last frame to present an idle
   screen update. Calls `odji_health_signal()` if the odji loader is present.
-- Logs state transitions to `/data/local/tmp/gogglecam/mod.log`.
+- Logs state transitions to `<state-dir>/mod.log`.
 
 ## 5. Capture daemon CLI
 

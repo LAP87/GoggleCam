@@ -2,7 +2,7 @@
 
 **Strap a Logitech C920 (or any UVC webcam) onto DJI Goggles N3 / Goggles 2 and use it as a live view — optionally as a picture‑in‑picture over the flight view so you can be pilot and spotter/observer at the same time.**
 
-> **Status: day‑0 prototype (2026‑12‑23).** The protocol/canvas/PiP/decoder pipeline is implemented and host‑tested, and the aarch64/bionic capture daemon and overlay mod cross‑compile. It has **not yet been run on physical N3/G2 hardware** — first do the read‑only [probe](tools/probe.sh) and the bench steps in [docs/feasibility.md](docs/feasibility.md). Owned hardware only; see [SECURITY.md](SECURITY.md).
+> **Status: live N3 capture working (2026‑12‑24).** On N3 (`ZV300`, fw `1300`/build `38448`) a real Logitech C920 enumerated in OTG host mode and the aarch64/bionic daemon captured **301 frames, 0 drops, 640×480 MJPEG** via usbfs, decoded with stock `libjpeg.so`, and published a readable ARGB canvas (`center=0xff94698e`). The overlay mod inside `dji_glasses` and direct capture on G2 remain untested on hardware. See [findings](findings/2026-12-23-recon.md) §12 and the bench steps in [docs/install.md](docs/install.md). Owned hardware only; see [SECURITY.md](SECURITY.md).
 
 ---
 
@@ -15,7 +15,7 @@ Logitech C920 (UVC, MJPEG)
 gogglecam_capture  (on goggles, aarch64/bionic)
   usbfs UVC isochronous capture ──► MJPEG frame assembly
   ──► stock libjpeg.so decode ──► ARGB8888
-  ──► /data/local/tmp/gogglecam/cam-canvas.shm (double-buffered, lock-free)
+  ──► <state-dir>/cam-canvas.shm (double-buffered, lock-free)
         │
         ▼
 mod_gogglecam.so  (in dji_glasses)
@@ -26,7 +26,7 @@ mod_gogglecam.so  (in dji_glasses)
 
 - **PiP mode** (`mode=pip`): small webcam window in any corner (or centre) on top of whatever the goggles are showing — stock UI, analog view, etc. — while retaining the flight view.
 - **Full mode** (`mode=full`): full-screen webcam view (letterboxed), for use as a stand-alone live view/passthrough.
-- **Runtime toggle**: `pip-on` / `pip-off` in the state dir (`/data/local/tmp/gogglecam` on N3/G3, `/data/gogglecam` on G2; `GOGGLECAM_DIR` overrides); no UI restart needed.
+- **Runtime toggle**: `pip-on` / `pip-off` in the state dir (`/data/local/tmp/gogglecam` on N3/G3 when writable, `/data/local/gogglecam` when `/data/local/tmp` is denied to root, `/data/gogglecam` on G2; `GOGGLECAM_DIR` overrides); no UI restart needed.
 - **No DJI firmware or vendor binaries in this repo.** Capture uses usbfs directly, so it does not rely on a kernel `uvcvideo` module (stock N3/G2 module lists do not ship `uvcvideo.ko`; a connected G3 live probe confirmed the driver can still be built into the kernel — the probe checks both; see [findings](findings/2026-12-23-recon.md)).
 
 ## Hardware in one paragraph
@@ -66,7 +66,7 @@ are restored exactly.
 1. **Recon first** — run the read-only probe on your rooted N3/G2:
    `./tools/probe_adb.sh` (or push/execute `tools/probe.sh` manually). See [docs/install.md](docs/install.md).
 2. **Build & push** — `./device/build.sh && ./src/mod/build.sh && ./tools/deploy.sh`.
-3. **USB host role** — on N3 the Type‑C port is dual‑role; host mode drops the gadget/ADB. Switch role, attach the powered hub + C920, and check that the device appears in `/sys/bus/usb/devices` (or the probe's device section). **Keep an external power source**; you cannot use ADB over the same port while hosting. Use `capture-off`/`pip-on`/`pip-off` files or buttons to control it; details and recovery in [docs/install.md](docs/install.md).
+3. **USB host role** — on N3 the Type‑C port is dual‑role; plugging a USB-C OTG hub with the C920 makes N3 auto-negotiate host (`otg_state=9`, ADB drops), and unplugging the hub / replugging the PC cable returns it to device/ADB without a power cycle (verified live). Keep the recommended external power source; use `capture-off`/`pip-on`/`pip-off` files or buttons to control it; details and recovery in [docs/install.md](docs/install.md).
 4. **Start capture and overlay** — start the daemon in the background, then load `mod_gogglecam.so` into `dji_glasses` via your existing OpenDJI loader/preload setup (interposing preload, same pattern as OpenDJI `display-hook`), or direct preload with `GOGGLECAM_AUTOSTART=1`.
 
 > Nothing here is flight-critical. Test on the bench and never rely on a modded display as your only see-and-avoid.

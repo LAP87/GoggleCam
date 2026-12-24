@@ -5,6 +5,8 @@
 # adb or a root shell:
 #     adb push tools/probe.sh /data/local/tmp/gogglecam_probe.sh
 #     adb shell sh /data/local/tmp/gogglecam_probe.sh
+# If /data/local/tmp is denied (N3 fw 1000+/G2), use /data/local/gogglecam_probe.sh
+# or /data/gogglecam_probe.sh instead; tools/probe_adb.sh picks it automatically.
 #
 # It only reads kernel/device state (no writes, no module loading, no USB role
 # changes).  Save the output as gogglecam-probe.txt and attach it to an issue.

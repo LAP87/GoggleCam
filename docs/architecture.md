@@ -24,7 +24,7 @@ process staying alive and the UI mod never blocks on USB:
 │          gogglecam_capture                                                           │
 │            uvc_capture.c ──► uvc_proto.c (payload headers, FID/EOF, frame assembly)  │
 │            mjpeg_decode.c ──► ARGB8888 (stock /system/lib64/libjpeg.so)             │
-│            canvas_shm.c    ──► /data/local/tmp/gogglecam/cam-canvas.shm              │
+│            canvas_shm.c    ──► <state-dir>/cam-canvas.shm                           │
 │                                           │ mmap (read-only)                          │
 │                                           ▼                                          │
 │  dji_glasses + mod_gogglecam.so                                                      │
@@ -135,8 +135,9 @@ bandwidth (~2–8 Mbit/s typical) and decode cost low while PiP is small.
 ## 7. Failure and recovery model
 
 - All on-device writes live under the state directory
-  (`/data/local/tmp/gogglecam/` on N3/G3, `/data/gogglecam/` on G2; never
-  `/system`; no partition writes).
+  (`/data/local/tmp/gogglecam/` on N3/G3 when writable, `/data/local/gogglecam/`
+  when it is denied, `/data/gogglecam/` on G2; never `/system`; no partition
+  writes).
 - Capture stops cleanly on `SIGTERM`/`SIGINT`, `capture-off` flag, duration, or
   USB disconnect.
 - The mod only writes exact-size 1920×1080 mappings and checks `mincore()` before

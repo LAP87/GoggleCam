@@ -1,6 +1,7 @@
 # GoggleCam overlay config
 # Copy to the state directory on the goggles:
-#   N3/G3: /data/local/tmp/gogglecam/gogglecam.conf
+#   N3/G3: /data/local/tmp/gogglecam/gogglecam.conf (or /data/local/gogglecam
+#          on builds where /data/local/tmp is denied to su:s0, e.g. N3 fw 1000+)
 #   G2:    /data/gogglecam/gogglecam.conf  (fallback; /data/local/tmp works when permissive)
 # Runtime toggle: touch <state-dir>/pip-on (or pip=1 below);
 # remove pip-on or touch pip-off to restore the stock screen.
@@ -25,4 +26,4 @@ alpha=255
 bg_color=0xFF000000
 
 # Default shm path is <state-dir>/cam-canvas.shm; uncomment to override:
-# shm=/data/local/tmp/gogglecam/cam-canvas.shm
+# shm=/data/local/gogglecam/cam-canvas.shm

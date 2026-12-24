@@ -11,7 +11,8 @@ Thanks for helping get a C920 onto DJI goggles!
 - Keep host tests green (`make test`). Add tests for new protocol/parser/
   compositor logic; hardware-only paths should log enough for someone else to
   reproduce.
-- Preserve `/data/local/tmp/gogglecam/` write scope; never write `/system`.
+- Preserve the state-directory write scope (`/data/local/tmp/gogglecam/`,
+  `/data/local/gogglecam/`, or `/data/gogglecam/` on G2); never write `/system`.
 
 ## Development
 

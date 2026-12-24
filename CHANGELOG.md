@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.2.0 — 2026-12-24 (N3 live C920 capture)
+
+- **N3 (`e3t_zv300`, fw 1300 / build 38448) live direct C920 capture via usbfs:**
+  OTG hub attach auto-negotiated host (`otg_state=9/host`, `as_dfp`); C920
+  enumerated as `046d:082d` at `/dev/bus/usb/003/002`; daemon negotiated
+  `fmt=3 frame=1 640x480 @30.00 fps MJPEG interval=333333 alt=4 ep=0x81
+  maxpkt=640 payload=640 maxframe=614400`; captured **301 frames, 0 drops**,
+  19,562,733 bytes, ~16.11 fps settled, 4660 URBs OK / 0 errors, 31,638
+  isoc packets, `shm=1`; `check_canvas` read `frame_id=301 flags=1
+  center=0xff94698e OK`. Unplugging the hub and replugging the PC cable
+  returned ADB without a power cycle.
+- **N3 fw 1000+ storage fallback:** build 38448 denies `/data/local/tmp` to
+  `su:s0`; `gc_mod_state_dir()`, `tools/deploy.sh` and `tools/probe_adb.sh`
+  now fall back to `/data/local/gogglecam` (`system_data_file`, accessible to
+  both `su` and `dji_glasses`) unless `GOGGLECAM_DIR` is set.
+- Docs/findings updated with live N3 capture evidence, natural USB role
+  sequence, and remaining open items (G2 direct capture; overlay mod inside
+  `dji_glasses`).
+
 ## 0.1.0 — 2026-12-23 (day-0 prototype)
 
 - Initial GoggleCam repo: C920/UVC webcam live view + PiP for DJI Goggles N3
