@@ -2,8 +2,8 @@
   "schema": 3,
   "id": "gogglecam",
   "name": "GoggleCam",
-  "version": "0.2.1",
-  "summary": "Bench preview for a USB MJPEG webcam on Goggles N3.",
+  "version": "0.2.2",
+  "summary": "Bench preview for a USB MJPEG or YUYV webcam on Goggles N3.",
   "sdk": "^1.6.0",
   "platforms": { "zv300": "1.0.900" },
   "maturity": "alpha",
@@ -13,7 +13,7 @@
   "build": {
     "bins": {
       "gogglecam": {
-        "src": ["tinkerglass/view.c", "src/uvc/uvc_capture.c", "src/uvc/uvc_proto.c", "src/decode/mjpeg_decode.c"],
+        "src": ["tinkerglass/view.c", "src/uvc/uvc_capture.c", "src/uvc/v4l2_capture.c", "src/uvc/uvc_proto.c", "src/decode/mjpeg_decode.c"],
         "include": ["src", "third_party/libjpeg6b"],
         "cflags": ["-DGC_JPEG_DLOPEN"],
         "use": ["ui"],

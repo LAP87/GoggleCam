@@ -28,7 +28,18 @@ from the web app, unplug the computer, then attach the camera via a
 self-powered USB-C OTG data hub. Host mode interrupts ADB. This app
 does not force a role switch or change USB power settings.
 
-Press OK to scan and start an isochronous UVC MJPEG stream. Left and Right stop the current stream and cycle through 320×240, 640×480
+Press OK to start. Up/Down cycles Auto, USB (direct usbfs MJPEG), and
+detected video nodes. Auto prefers the kernel's primary uvcvideo nodes.
+If no node is visible it tries direct USB. A busy kernel camera does not
+trigger an automatic driver detach. Explicit USB mode can claim the camera
+from its driver. Selecting a video node never falls through to another camera.
+
+The Tinkerglass V4L2 path accepts MJPEG and packed YUYV (limited-range
+BT.601). Camera changes stop the stream until OK. The header shows the
+active backend or node, pixel format and decoded size. On a stall, try a
+smaller request. USB node numbers can change after unplugging.
+
+ Left and Right stop the current stream and cycle through 320×240, 640×480
 (default) and 1280×720. OK starts the selected request at 15 fps. The camera
 may select a nearby mode. The header reports the decoded size, and the
 preview preserves its aspect ratio in a 640×480 viewport. Back closes. A stall of 1.5 seconds
@@ -74,7 +85,7 @@ mod_gogglecam.so  (in dji_glasses)
 
 The USB backend looks for **UVC webcams with MJPEG and an isochronous IN endpoint**, including the Logitech C920. The default request is 640×480 at 30 fps. Raw YUYV-only, H.264-only and bulk-only devices are unsupported by this backend. Plug it into the goggles' USB‑C port through a **powered USB‑C hub / OTG adapter with external 5 V**, because the goggles' VBUS sourcing is unverified and host mode drops ADB. Full BOM, wiring and mount notes: [docs/hardware.md](docs/hardware.md).
 
-## Choosing a webcam
+## Choosing a webcam in the standalone CLI
 
 After `make host`, run `build/gogglecam_capture_host --list` on Linux. On the goggles use `gogglecam_capture --list`. This reads cached USB descriptors in sysfs without opening the video stream. A listing shows advertised capabilities only.
 

@@ -7,6 +7,38 @@
 static uint32_t pixels[TG_UI_W * TG_UI_H];
 static uint8_t jpeg[100000];
 static size_t size;
+static int available, video_closed, busy;
+struct gc_v4l2_capture { gc_v4l2_capture_cb cb; viewer *v; };
+int gc_v4l2_nodes(const char *root, int *nodes, int capacity)
+{
+    nodes[0] = 2;
+    return available;
+}
+gc_v4l2_capture_t *gc_v4l2_webcam(const char *path, int w, int h, int fps, char *err, size_t n)
+{
+    CHECK(!strcmp(path, TG_GOGGLECAM_VIDEO_PREFIX "2"), "selected kernel camera");
+    return busy ? NULL : calloc(1, sizeof(gc_v4l2_capture_t));
+}
+int gc_v4l2_capture_start(gc_v4l2_capture_t *c, gc_v4l2_capture_cb cb, void *ctx, char *err, size_t n)
+{
+    c->cb = cb;
+    c->v = ctx;
+    return 0;
+}
+size_t gc_v4l2_layout(const gc_v4l2_capture_t *c, int *w, int *h)
+{
+    *w = 2; *h = 1;
+    return 4;
+}
+int gc_v4l2_capture_poll(gc_v4l2_capture_t *c)
+{
+    const uint8_t raw[] = {16, 128, 235, 128};
+    c->v->last -= 100;
+    c->cb(raw, sizeof raw, c->v);
+    return 0;
+}
+void gc_v4l2_capture_close(gc_v4l2_capture_t *c) { video_closed++; free(c); }
+
 static int ui_token, step, scans, closed, frames, lost, live;
 struct gc_uvc_capture { gc_uvc_capture_cb deliver; viewer *app; };
 
@@ -80,5 +112,18 @@ int main(void)
     fclose(f);
     CHECK(preview() == 0, "viewer exited");
     CHECK(frames == 4 && live == 4 && lost == 2 && scans == 6, "preview, unplug, stall, retry");
+    viewer v = { .source = -2, .ui = (tg_ui *)&ui_token };
+    available = 1;
+    CHECK(!start(&v) && v.video, "auto chooses kernel without JPEG decoder");
+    CHECK(!gc_v4l2_capture_poll(v.video) && v.native_w == 2 && v.native_h == 1, "raw frame");
+    stop(&v);
+    CHECK(video_closed == 1, "kernel cleanup");
+    choose(&v, -1);
+    CHECK(v.source == 2, "select video node");
+    available = 0;
+    CHECK(start(&v) && !v.video && scans == 6, "missing explicit node never falls through");
+    available = busy = 1;
+    v.source = -2;
+    CHECK(start(&v) && !v.video && scans == 6, "busy kernel camera stays claimed");
     puts("test_tinkerglass: OK");
 }

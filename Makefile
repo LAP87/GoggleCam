@@ -21,7 +21,7 @@ UVC_SRC := src/uvc/uvc_capture.c
 V4L2_SRC := src/uvc/v4l2_capture.c
 MOD_CORE_SRC := src/mod/mod_core.c
 
-TESTS := test_uvc_proto test_canvas test_pip test_mjpeg test_mod_core
+TESTS := test_v4l2 test_uvc_proto test_canvas test_pip test_mjpeg test_mod_core
 
 .PHONY: all host device mod test clean
 
@@ -35,6 +35,9 @@ $(BUILD):
 $(BUILD)/gogglecam_capture_host: device/gogglecam_capture.c $(CANVAS_SRC) $(PIP_SRC) \
 		$(UVC_PROTO_SRC) $(MJPEG_SRC) $(UVC_SRC) $(V4L2_SRC) $(MOD_CORE_SRC) | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -o $@ $^ $(LDLIBS)
+
+$(BUILD)/test_v4l2: tests/test_v4l2.c $(V4L2_SRC) tinkerglass/yuyv.h | $(BUILD)
+	$(CC) $(CPPFLAGS) $(CFLAGS) -o $@ $< $(V4L2_SRC) -Wl,--wrap=ioctl
 
 $(BUILD)/test_uvc_proto: tests/test_uvc_proto.c $(UVC_PROTO_SRC) $(UVC_SRC) | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -o $@ $^
@@ -68,7 +71,7 @@ $(BUILD)/check_canvas: tests/check_canvas.c $(CANVAS_SRC) | $(BUILD)
 
 test: $(addprefix $(BUILD)/,$(TESTS)) host $(BUILD)/make_fixture $(BUILD)/check_canvas \
 		$(BUILD)/mod_gogglecam_host.so $(BUILD)/libgc_fake_hal.so $(BUILD)/test_mod_integration
-	@set -e; for t in test_uvc_proto test_canvas test_pip test_mjpeg test_mod_core; do \
+	@set -e; for t in $(TESTS); do \
 		echo "== $$t"; ./$(BUILD)/$$t; \
 	done
 	@echo "== test_pipeline"; sh tests/test_pipeline.sh

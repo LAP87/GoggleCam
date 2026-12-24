@@ -4,6 +4,7 @@
 #endif
 #include "v4l2_capture.h"
 
+#include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <linux/videodev2.h>
@@ -26,6 +27,7 @@ typedef struct {
 struct gc_v4l2_capture {
     int fd;
     int width, height, fps;
+    size_t stride;
     int streaming;
     gc_v4l2_capture_cb cb;
     void *user;
@@ -54,9 +56,52 @@ static int xioctl(int fd, unsigned long req, void *arg)
     return rc;
 }
 
-gc_v4l2_capture_t *gc_v4l2_capture_open(const char *dev_path,
-                                        int width, int height, int fps,
-                                        char *err, size_t errlen)
+int gc_v4l2_nodes(const char *root, int *nodes, int capacity)
+{
+    DIR *dir = opendir(root);
+    if (!dir) return -1;
+    struct dirent *entry;
+    int count = 0;
+    while ((entry = readdir(dir))) {
+        const char *name = entry->d_name;
+        if (strncmp(name, "video", 5) || name[5] < '0' || name[5] > '9') continue;
+        char *end;
+        long id = strtol(name + 5, &end, 10);
+        if (*end || id > 99999) continue;
+        char path[512], driver[512];
+        int n = snprintf(path, sizeof path, "%s/video%ld/device/driver", root, id);
+        if (n < 0 || (size_t)n >= sizeof path) continue;
+        ssize_t len = readlink(path, driver, sizeof driver);
+        if (len <= 0 || (size_t)len >= sizeof driver) continue;
+        driver[len] = 0;
+        const char *base = strrchr(driver, '/');
+        if (strcmp(base ? base + 1 : driver, "uvcvideo")) continue;
+        snprintf(path, sizeof path, "%s/video%ld/index", root, id);
+        FILE *f = fopen(path, "r");
+        if (!f) continue;
+        int primary = fgetc(f) == '0' && fgetc(f) == '\n';
+        fclose(f);
+        if (!primary || count >= capacity) continue;
+        int pos = count++;
+        while (pos && nodes[pos-1] > id) {
+            nodes[pos] = nodes[pos-1];
+            pos--;
+        }
+        nodes[pos] = (int)id;
+    }
+    closedir(dir);
+    return count;
+}
+
+size_t gc_v4l2_layout(const gc_v4l2_capture_t *c, int *w, int *h)
+{
+    *w = c->width;
+    *h = c->height;
+    return c->stride;
+}
+
+static gc_v4l2_capture_t *open_video(const char *dev_path, int width, int height,
+                                      int fps, int webcam, char *err, size_t errlen)
 {
     if (!dev_path) {
         gc_err(err, errlen, "no V4L2 device path");
@@ -81,30 +126,43 @@ gc_v4l2_capture_t *gc_v4l2_capture_open(const char *dev_path,
         gc_err(err, errlen, "VIDIOC_QUERYCAP: %s", strerror(errno));
         goto fail;
     }
-    if (!(cap.capabilities & V4L2_CAP_VIDEO_CAPTURE) ||
-        !(cap.capabilities & V4L2_CAP_STREAMING)) {
-        gc_err(err, errlen, "%s lacks capture/streaming capability", dev_path);
+    unsigned caps = cap.capabilities & V4L2_CAP_DEVICE_CAPS ? cap.device_caps : cap.capabilities;
+    if ((webcam && strncmp((const char *)cap.driver, "uvcvideo", sizeof cap.driver)) ||
+        !(caps & V4L2_CAP_VIDEO_CAPTURE) || !(caps & V4L2_CAP_STREAMING)) {
+        gc_err(err, errlen, "%s is not a streaming capture node", dev_path);
         goto fail;
     }
     struct v4l2_format fmt;
-    memset(&fmt, 0, sizeof fmt);
-    fmt.type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
-    fmt.fmt.pix.width = (unsigned)c->width;
-    fmt.fmt.pix.height = (unsigned)c->height;
-    fmt.fmt.pix.pixelformat = V4L2_PIX_FMT_MJPEG;
-    fmt.fmt.pix.field = V4L2_FIELD_ANY;
-    if (xioctl(c->fd, VIDIOC_S_FMT, &fmt) < 0) {
-        gc_err(err, errlen, "VIDIOC_S_FMT(MJPEG): %s", strerror(errno));
-        goto fail;
-    }
-    if (fmt.fmt.pix.pixelformat != V4L2_PIX_FMT_MJPEG &&
-        fmt.fmt.pix.pixelformat != V4L2_PIX_FMT_JPEG) {
-        gc_err(err, errlen, "device refused MJPEG (got fourcc 0x%08x)",
-               fmt.fmt.pix.pixelformat);
-        goto fail;
+    for (int raw = 0; ; raw++) {
+        memset(&fmt, 0, sizeof fmt);
+        fmt.type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
+        fmt.fmt.pix.width = (unsigned)c->width;
+        fmt.fmt.pix.height = (unsigned)c->height;
+        fmt.fmt.pix.pixelformat = raw ? V4L2_PIX_FMT_YUYV : V4L2_PIX_FMT_MJPEG;
+        fmt.fmt.pix.field = V4L2_FIELD_ANY;
+        if (xioctl(c->fd, VIDIOC_S_FMT, &fmt) == 0) {
+            unsigned format = fmt.fmt.pix.pixelformat;
+            if (format == V4L2_PIX_FMT_MJPEG || format == V4L2_PIX_FMT_JPEG ||
+                (webcam && format == V4L2_PIX_FMT_YUYV)) break;
+        }
+        if (!webcam || raw) {
+            gc_err(err, errlen, "unsupported camera format");
+            goto fail;
+        }
     }
     c->width = (int)fmt.fmt.pix.width;
     c->height = (int)fmt.fmt.pix.height;
+    if (c->width <= 0 || c->height <= 0 || c->width > 8192 || c->height > 8192) {
+        gc_err(err, errlen, "invalid camera dimensions");
+        goto fail;
+    }
+    if (fmt.fmt.pix.pixelformat == V4L2_PIX_FMT_YUYV) {
+        c->stride = fmt.fmt.pix.bytesperline;
+        if ((c->width & 1) || c->stride < (size_t)c->width * 2) {
+            gc_err(err, errlen, "invalid YUYV row layout");
+            goto fail;
+        }
+    }
 
     /* Some cameras expose only fixed intervals and reject S_PARM. */
     struct v4l2_streamparm parm = { .type = V4L2_BUF_TYPE_VIDEO_CAPTURE };
@@ -146,12 +204,24 @@ gc_v4l2_capture_t *gc_v4l2_capture_open(const char *dev_path,
         }
     }
     snprintf(c->description, sizeof c->description,
-             "%s %dx%d MJPEG V4L2 (%u buffers)", dev_path, c->width,
-             c->height, c->nbufs);
+             "%s %dx%d %s V4L2 (%u buffers)", dev_path, c->width,
+             c->height, c->stride ? "YUYV" : "MJPEG", c->nbufs);
     return c;
 fail:
     gc_v4l2_capture_close(c);
     return NULL;
+}
+
+gc_v4l2_capture_t *gc_v4l2_capture_open(const char *path, int w, int h, int fps,
+                                        char *err, size_t errlen)
+{
+    return open_video(path, w, h, fps, 0, err, errlen);
+}
+
+gc_v4l2_capture_t *gc_v4l2_webcam(const char *path, int w, int h, int fps,
+                                  char *err, size_t errlen)
+{
+    return open_video(path, w, h, fps, 1, err, errlen);
 }
 
 int gc_v4l2_capture_start(gc_v4l2_capture_t *c, gc_v4l2_capture_cb cb,
@@ -213,7 +283,8 @@ int gc_v4l2_capture_poll(gc_v4l2_capture_t *c)
             return 0;
         return -1;
     }
-    if (b.index < c->nbufs && b.bytesused > 0) {
+    if (b.index >= c->nbufs) return -1;
+    if (b.bytesused && b.bytesused <= c->bufs[b.index].length && !(b.flags & V4L2_BUF_FLAG_ERROR)) {
         c->frames++;
         c->bytes += b.bytesused;
         if (c->cb)

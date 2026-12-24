@@ -2,6 +2,9 @@
 #ifndef TG_GOGGLECAM_CONTRACT_H
 #define TG_GOGGLECAM_CONTRACT_H
 
+#define TG_GOGGLECAM_VIDEO_ROOT "/sys/class/video4linux"
+#define TG_GOGGLECAM_VIDEO_PREFIX "/dev/video"
+#define TG_GOGGLECAM_MAX_NODES 32
 #define TG_GOGGLECAM_USB_ROOT "/sys/bus/usb/devices"
 #define TG_GOGGLECAM_WIDTH 640
 #define TG_GOGGLECAM_HEIGHT 480
