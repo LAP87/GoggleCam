@@ -85,6 +85,7 @@ struct gc_mjpeg_decoder {
     } jerr;
     jmp_buf jb;
     int created;
+    int fit;
     char last_error[256];
 };
 
@@ -244,6 +245,11 @@ const char *gc_mjpeg_decoder_last_error(const gc_mjpeg_decoder_t *d)
     return d ? d->last_error : "no decoder";
 }
 
+void gc_mjpeg_decoder_fit(gc_mjpeg_decoder_t *d, int enabled)
+{
+    d->fit = enabled;
+}
+
 int gc_mjpeg_decoder_decode(gc_mjpeg_decoder_t *d,
                             const uint8_t *jpg, size_t len,
                             uint32_t *dst, int dst_w, int dst_h,
@@ -349,8 +355,29 @@ int gc_mjpeg_decoder_decode(gc_mjpeg_decoder_t *d,
     }
     if (dw < 1) dw = 1;
     if (dh < 1) dh = 1;
-    if (dst_stride_px < dw)
-        dst_stride_px = dw;
+    if (dst_stride_px < dw) {
+        free(rgb);
+        return -1;
+    }
+    if (d->fit && (long long)dw * sh != (long long)dh * sw) {
+        int w = dw, h = dh;
+        if ((long long)dw * sh > (long long)dh * sw)
+            w = (int)((long long)dh * sw / sh);
+        else
+            h = (int)((long long)dw * sh / sw);
+        if (!w) w = 1;
+        if (!h) h = 1;
+        int left = (dw - w) / 2, top = (dh - h) / 2;
+        for (int y = 0; y < dh; y++) {
+            uint32_t *line = dst + (size_t)y * dst_stride_px;
+            int edge = y < top || y >= top + h ? dw : left;
+            for (int x = 0; x < edge; x++) line[x] = 0xff000000u;
+            for (int x = left + w; x < dw; x++) line[x] = 0xff000000u;
+        }
+        dst += (size_t)top * dst_stride_px + left;
+        dw = w;
+        dh = h;
+    }
 
     for (int dy = 0; dy < dh; dy++) {
         int sy = (int)(((long long)dy * sh) / dh);

@@ -2,7 +2,7 @@
   "schema": 3,
   "id": "gogglecam",
   "name": "GoggleCam",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "summary": "Bench preview for a USB MJPEG webcam on Goggles N3.",
   "sdk": "^1.6.0",
   "platforms": { "zv300": "1.0.900" },

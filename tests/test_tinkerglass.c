@@ -7,7 +7,7 @@
 static uint32_t pixels[TG_UI_W * TG_UI_H];
 static uint8_t jpeg[100000];
 static size_t size;
-static int ui_token, step, scans, closed, frames, lost;
+static int ui_token, step, scans, closed, frames, lost, live;
 struct gc_uvc_capture { gc_uvc_capture_cb deliver; viewer *app; };
 
 tg_ui *tg_ui_open_popup_at(const char *name, int x, int y, int w, int h)
@@ -23,6 +23,7 @@ void tg_ui_rect(tg_ui *ui, int x, int y, int w, int h, int r, uint32_t color)
 }
 int tg_ui_text(tg_ui *ui, int font, int x, int y, const char *s, uint32_t color)
 {
+    if (strstr(s, "Live 320x240")) live++;
     if (strstr(s, "Video lost")) lost++;
     return 0;
 }
@@ -31,11 +32,12 @@ int tg_ui_present(tg_ui *ui)
     if (pixels[(Y+H/2)*TG_UI_W+X+W/2] != 0xff111c22) frames++;
     return 0;
 }
-void tg_ui_close(tg_ui *ui) { CHECK(closed == 3, "all cameras released before UI"); }
+void tg_ui_close(tg_ui *ui) { CHECK(closed == 5, "all cameras released before UI"); }
 int tg_ui_key(tg_ui *ui, int timeout)
 {
-    static const int keys[] = {TG_UI_OK, TG_UI_OK, TG_UI_NONE, TG_UI_OK, TG_UI_OK, TG_UI_BACK};
-    CHECK(step < 6, "Back exits");
+    static const int keys[] = {TG_UI_OK, TG_UI_OK, TG_UI_NONE, TG_UI_OK, TG_UI_OK,
+        TG_UI_RIGHT, TG_UI_OK, TG_UI_RIGHT, TG_UI_OK, TG_UI_LEFT, TG_UI_BACK};
+    CHECK(step < 11, "Back exits");
     if (!step) CHECK(!scans, "no automatic capture");
     return keys[step++];
 }
@@ -47,7 +49,8 @@ int gc_uvc_scan(const char *root, int vid, int pid, gc_uvc_visit_fn visit, void 
 }
 gc_uvc_capture_t *gc_uvc_capture_open(const char *path, int w, int h, int fps, char *err, size_t cap)
 {
-    CHECK(w == W && h == H && fps == TG_GOGGLECAM_FPS, "requested mode");
+    int mode = step == 7 ? 2 : step == 9 ? 0 : 1;
+    CHECK(w == modes[mode].w && h == modes[mode].h && fps == TG_GOGGLECAM_FPS, "requested mode");
     return calloc(1, sizeof(gc_uvc_capture_t));
 }
 int gc_uvc_capture_start(gc_uvc_capture_t *c, gc_uvc_capture_cb cb, void *ctx, char *err, size_t n)
@@ -76,6 +79,6 @@ int main(void)
     size = fread(jpeg, 1, sizeof jpeg, f);
     fclose(f);
     CHECK(preview() == 0, "viewer exited");
-    CHECK(frames == 2 && lost == 2 && scans == 4, "preview, unplug, stall, retry");
+    CHECK(frames == 4 && live == 4 && lost == 2 && scans == 6, "preview, unplug, stall, retry");
     puts("test_tinkerglass: OK");
 }

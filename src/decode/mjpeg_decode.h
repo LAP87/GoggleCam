@@ -20,6 +20,8 @@ extern "C" {
 typedef struct gc_mjpeg_decoder gc_mjpeg_decoder_t;
 
 gc_mjpeg_decoder_t *gc_mjpeg_decoder_new(char *err, size_t errlen);
+/* Fit the native aspect ratio inside the destination, padding with opaque black. */
+void gc_mjpeg_decoder_fit(gc_mjpeg_decoder_t *d, int enabled);
 void gc_mjpeg_decoder_free(gc_mjpeg_decoder_t *d);
 
 /*

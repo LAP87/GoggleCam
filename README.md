@@ -28,8 +28,10 @@ from the web app, unplug the computer, then attach the camera via a
 self-powered USB-C OTG data hub. Host mode interrupts ADB. This app
 does not force a role switch or change USB power settings.
 
-Press OK to scan and start an isochronous UVC MJPEG stream. The requested
-mode is 640×480 at 15 fps. OK retries, Back closes. A stall of 1.5 seconds
+Press OK to scan and start an isochronous UVC MJPEG stream. Left and Right stop the current stream and cycle through 320×240, 640×480
+(default) and 1280×720. OK starts the selected request at 15 fps. The camera
+may select a nearby mode. The header reports the decoded size, and the
+preview preserves its aspect ratio in a 640×480 viewport. Back closes. A stall of 1.5 seconds
 clears the preview when the event loop is responsive. Reconnect the PC
 after removing the hub to uninstall. Never use the preview for flight.
 
