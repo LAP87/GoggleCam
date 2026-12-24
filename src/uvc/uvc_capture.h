@@ -21,14 +21,10 @@ extern "C" {
 typedef struct gc_uvc_capture gc_uvc_capture_t;
 typedef void (*gc_uvc_capture_cb)(const uint8_t *jpeg, size_t len, void *user);
 
-/*
- * Find a UVC device node.  If want_vid/want_pid are zero, match the Logitech
- * C920 family (046d:082d, 046d:0892, 046d:08e5, 046d:085c).  If allow_any is
- * true, fall back to the first USB device exposing Video Class interface.
- * Returns 0 and fills out (e.g. /dev/bus/usb/001/004) on success.
- */
-int gc_uvc_find_device(char *out, size_t cap, int want_vid, int want_pid,
-                       int allow_any);
+/* Read cached descriptors only. Return candidate count or -1 on scan failure.
+ * Zero IDs are wildcards. A nonzero visitor result stops enumeration. */
+typedef int (*gc_uvc_visit_fn)(const char *path, int vid, int pid, void *user);
+int gc_uvc_scan(const char *root, int vid, int pid, gc_uvc_visit_fn visit, void *user);
 
 gc_uvc_capture_t *gc_uvc_capture_open(const char *dev_path,
                                       int width, int height, int fps,

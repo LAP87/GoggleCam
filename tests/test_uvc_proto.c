@@ -1,4 +1,7 @@
 #include "gc_test.h"
+#include "uvc/uvc_capture.h"
+#include <sys/stat.h>
+#include <unistd.h>
 #include "uvc/uvc_proto.h"
 
 static size_t add_u8(uint8_t *b, size_t off, uint8_t v)
@@ -174,6 +177,63 @@ static size_t build_config(uint8_t *b)
     b[2] = (uint8_t)(p & 0xff);
     b[3] = (uint8_t)((p >> 8) & 0xff);
     return p;
+}
+
+static int visit_camera(const char *path, int vid, int pid, void *user)
+{
+    int *mask = user;
+    CHECK(vid == 0x1234 || vid == 0x046d, "unexpected vendor");
+    CHECK(pid == 1 || pid == 2, "unexpected product");
+    CHECK(!strcmp(path, pid == 1 ? "/dev/bus/usb/002/010" : "/dev/bus/usb/002/011"),
+          "decimal bus and device");
+    *mask |= pid;
+    return 0;
+}
+
+static void test_scan(void)
+{
+    char root[] = "/tmp/gc-scan-XXXXXX";
+    CHECK(mkdtemp(root) != NULL, "mock sysfs");
+    const char *attrs[] = { "busnum", "devnum", "descriptors" };
+    char path[128], dir[80];
+    for (int i = 0; i < 4; i++) {
+        snprintf(dir, sizeof dir, "%s/2-%d", root, i);
+        CHECK(mkdir(dir, 0700) == 0, "mock device");
+        uint8_t data[530] = {18, 1};
+        data[8] = i == 1 ? 0x6d : 0x34;
+        data[9] = i == 1 ? 0x04 : 0x12;
+        data[10] = (uint8_t)(i + 1);
+        size_t n = 18 + build_config(data + 18);
+        if (i == 2) n--; /* truncated */
+        if (i == 3) {
+            for (size_t j = 18; j < n; j += data[j])
+                if (data[j + 1] == 5) data[j + 3] = 2; /* bulk only */
+        }
+        for (int j = 0; j < 3; j++) {
+            snprintf(path, sizeof path, "%s/%s", dir, attrs[j]);
+            FILE *f = fopen(path, "wb");
+            CHECK(f != NULL, "mock attribute");
+            if (j == 2) CHECK(fwrite(data, 1, n, f) == n, "write descriptors");
+            else fprintf(f, "%d\n", j ? 10 + i : 2);
+            fclose(f);
+        }
+    }
+    int mask = 0;
+    CHECK(gc_uvc_scan(root, 0, 0, visit_camera, &mask) == 2 && mask == 3, "all brands");
+    mask = 0;
+    CHECK(gc_uvc_scan(root, 0x1234, 0, visit_camera, &mask) == 1 && mask == 1, "vendor");
+    mask = 0;
+    CHECK(gc_uvc_scan(root, 0, 2, visit_camera, &mask) == 1 && mask == 2, "product");
+    CHECK(gc_uvc_scan(root, 0x1234, 2, visit_camera, &mask) == 0, "no fallback on mismatch");
+    for (int i = 0; i < 4; i++) {
+        snprintf(dir, sizeof dir, "%s/2-%d", root, i);
+        for (int j = 0; j < 3; j++) {
+            snprintf(path, sizeof path, "%s/%s", dir, attrs[j]);
+            unlink(path);
+        }
+        rmdir(dir);
+    }
+    rmdir(root);
 }
 
 static void test_parse(void)
@@ -357,6 +417,7 @@ static void test_assembler(void)
 int main(void)
 {
     test_parse();
+    test_scan();
     test_assembler();
     printf("test_uvc_proto: OK (%d checks)\n", g_checks);
     return 0;

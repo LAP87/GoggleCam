@@ -11,7 +11,7 @@ a USB role experiment goes wrong. Nothing here writes `/system` or partitions.
   your firmware; do not update firmware on a rooted unit without a recovery plan.
 - Host with `adb`, `cc`, `make`, libjpeg headers, and either Android NDK r27c on
   `PATH` or the OpenDJI `opendji-mods-builder` Docker image.
-- Powered USB-C hub, C920, mount as in [hardware.md](hardware.md).
+- Powered USB-C hub, MJPEG UVC webcam, mount as in [hardware.md](hardware.md).
 
 ## 1. Build and host-test
 
@@ -109,7 +109,7 @@ push is resolved. Two supported patterns:
   interposing preload set (same as OpenDJI `display-hook`) so its
   `duss_hal_display_push_frame()` wrapper is in place before `libduml_hal` calls
   are bound. The mod exports `odji_mod_entry()`, so the loader's API check and
-  crash guard work. You may need to merge `mod.json` with your manifest.
+  crash guard work. You may need to merge `standalone-mod.json` with your manifest.
 - **Direct preload:** launch `dji_glasses` with
   `LD_PRELOAD=<state-dir>/mod_gogglecam.so` (and `GOGGLECAM_AUTOSTART=1` in
   the environment). Use the same launch/preload mechanism your firmware/loader
@@ -143,22 +143,24 @@ first:
        >/dev/null 2>&1 &)"
    ```
 
-   The daemon will retry every 500 ms while waiting for the C920.
+   The daemon will retry every 500 ms while waiting for a compatible webcam (tested with a C920).
    Start `keep_awake` / arm `/data/sysmode/ac103_disable_shutdown` if you want
    to avoid the stock idle suspend/power-off during long bench tests.
 3. Optional: set `logcat` / check `mod.log` once the UI is running.
 
-## 6. Switch to USB host and attach the C920
+## 6. Switch to USB host and attach the webcam
 
-1. Have the OTG hub ready with the C920 plugged into its downstream port and
+1. Have the OTG hub ready with the webcam plugged into its downstream port and
    external power on if the hub is powered.
-2. Start with the **natural role negotiation** (verified on N3 2026-12-24):
+2. Start with the **natural role negotiation** (verified on N3 2026-12-24 with
+   a Logitech C920):
    unplug the PC USB cable from the goggles, then plug the USB-C OTG hub into
    the goggles. N3's dual-role port negotiates host automatically:
    `otg_state` goes `3/peripheral` → `9/host`, `attach_state=as_dfp`, ADB
-   disappears, and the C920 enumerates (on N3: `046d:082d` at
+   disappears, and the webcam enumerates (on N3 with C920: `046d:082d` at
    `/dev/bus/usb/003/002`). Wait for the daemon's `capture.log` to show
-   `start 046d:082d ... fmt=3 frame=1 640x480 @30.00 fps MJPEG ...`.
+   `start ...` once the webcam enumerates (C920: `fmt=3 frame=1 640x480
+   @30.00 fps MJPEG`).
 3. To get ADB back for inspection: unplug the OTG hub (the port returns to
    `1/idle`), then plug the PC USB cable into the goggles (`3/peripheral`,
    `udc=configured`). ADB normally returns in a few seconds with no power
