@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.3.0 — 2026-12-24 (screenshot & MJPEG AVI recording)
+
+- **Capture controls in `gogglecam_capture`:** new `--control-dir` and
+  `--out-dir` options. While the capture daemon runs it watches
+  `<control-dir>/shot.req` (writes the current raw camera JPEG as
+  `shot-YYYYmmdd-HHMMSS.jpg` and removes the request) and the
+  `<control-dir>/record` flag (opens `rec-YYYYmmdd-HHMMSS.avi`, appends each
+  camera JPEG as an MJPEG `00dc` frame, writes the `idx1` index and patches
+  RIFF/AVI frame-rate headers on stop or exit). Status now also reports
+  `shots`, `last_shot`, `rec`, `rec_frames` and `rec_file`.
+- **New MIT AVI writer** in `src/capture/recorder.{c,h}` with host test
+  `test_recorder`; verified with ffprobe/ffmpeg decoding a 5-frame fixture AVI.
+- **Tinkerglass mod** (separate AGPL repository
+  `tinkerglass-mod-gogglecam`) wraps this daemon: PiP overlay through
+  `core.display`'s overlay card, a full-screen live view with Screenshot and
+  Record/Stop buttons, and mod-page screenshot/record actions; tested on N3
+  fw 01.00.1300 (build 38448).
+
 ## 0.2.0 — 2026-12-24 (N3 live C920 capture)
 
 - **N3 (`e3t_zv300`, fw 1300 / build 38448) live direct C920 capture via usbfs:**

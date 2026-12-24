@@ -7,7 +7,7 @@ cd "$(dirname "$0")/.."
 OUT="${OUT:-build}"
 mkdir -p "$OUT"
 OUT_ABS="$(cd "$OUT" && pwd)"
-SRC_FILES="device/gogglecam_capture.c src/canvas/canvas_shm.c \
+SRC_FILES="device/gogglecam_capture.c src/canvas/canvas_shm.c src/capture/recorder.c \
 src/compositor/pip_compose.c src/uvc/uvc_proto.c src/decode/mjpeg_decode.c \
 src/uvc/uvc_capture.c src/uvc/v4l2_capture.c src/mod/mod_core.c"
 
@@ -21,7 +21,7 @@ elif docker image inspect opendji-mods-builder >/dev/null 2>&1; then
         sh -c 'aarch64-linux-android28-clang -O2 -Wall -Wextra -std=c11 \
                -D_GNU_SOURCE -DGC_JPEG_DLOPEN -I/src/src -I/src/third_party/libjpeg6b \
                -fPIE -pie -o /out/gogglecam_capture \
-               /src/device/gogglecam_capture.c /src/src/canvas/canvas_shm.c \
+               /src/device/gogglecam_capture.c /src/src/canvas/canvas_shm.c /src/src/capture/recorder.c \
                /src/src/compositor/pip_compose.c /src/src/uvc/uvc_proto.c \
                /src/src/decode/mjpeg_decode.c /src/src/uvc/uvc_capture.c \
                /src/src/uvc/v4l2_capture.c /src/src/mod/mod_core.c \

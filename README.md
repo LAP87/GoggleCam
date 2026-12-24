@@ -27,6 +27,7 @@ mod_gogglecam.so  (in dji_glasses)
 - **PiP mode** (`mode=pip`): small webcam window in any corner (or centre) on top of whatever the goggles are showing — stock UI, analog view, etc. — while retaining the flight view.
 - **Full mode** (`mode=full`): full-screen webcam view (letterboxed), for use as a stand-alone live view/passthrough.
 - **Runtime toggle**: `pip-on` / `pip-off` in the state dir (`/data/local/tmp/gogglecam` on N3/G3 when writable, `/data/local/gogglecam` when `/data/local/tmp` is denied to root, `/data/gogglecam` on G2; `GOGGLECAM_DIR` overrides); no UI restart needed.
+- **Screenshot and recording controls:** `gogglecam_capture --control-dir DIR --out-dir DIR` watches `shot.req` and `record` flags and writes raw camera JPEGs (`shot-*.jpg`) and MJPEG AVI files (`rec-*.avi`) to `OUT`; the separate `tinkerglass-mod-gogglecam` mod exposes these as on-goggles Screenshot and Record buttons and a PiP overlay.
 - **No DJI firmware or vendor binaries in this repo.** Capture uses usbfs directly, so it does not rely on a kernel `uvcvideo` module (stock N3/G2 module lists do not ship `uvcvideo.ko`; a connected G3 live probe confirmed the driver can still be built into the kernel — the probe checks both; see [findings](findings/2026-12-23-recon.md)).
 
 ## Hardware in one paragraph

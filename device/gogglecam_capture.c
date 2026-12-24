@@ -24,6 +24,7 @@
 #include <unistd.h>
 
 #include "canvas/canvas_shm.h"
+#include "capture/recorder.h"
 #include "decode/mjpeg_decode.h"
 #include "mod/mod_core.h"
 #include "uvc/uvc_capture.h"
@@ -42,9 +43,16 @@ typedef struct {
     const char *log_path;
     const char *status_path;
     const char *source_name;
+    char control_dir[256];
+    char out_dir[256];
+    char rec_path[512];
+    char last_shot[512];
+    gc_avi_writer_t *avi;
     uint64_t frames;
     uint64_t bytes;
     uint64_t drops;
+    uint64_t shots;
+    uint64_t rec_frames;
     uint64_t t_start_us;
     long last_log_ms;
     uint32_t fps_x100;
@@ -96,20 +104,161 @@ static void gc_write_status(gc_app_t *a)
 {
     if (!a->status_path || !*a->status_path)
         return;
-    char tmp[512];
+    char tmp[1536];
     snprintf(tmp, sizeof tmp,
              "source=%s frames=%llu drops=%llu bytes=%llu width=%d height=%d "
-             "fps=%.2f shm=%d\n",
+             "fps=%.2f shm=%d shots=%llu last_shot=%s rec=%d rec_frames=%llu rec_file=%s\n",
              a->source_name ? a->source_name : "?",
              (unsigned long long)a->frames,
              (unsigned long long)a->drops,
              (unsigned long long)a->bytes,
-             a->width, a->height, a->last_fps, a->writer_open);
+             a->width, a->height, a->last_fps, a->writer_open,
+             (unsigned long long)a->shots, a->last_shot,
+             a->avi ? 1 : 0, (unsigned long long)a->rec_frames, a->rec_path);
     int fd = open(a->status_path, O_WRONLY | O_CREAT | O_TRUNC, 0644);
     if (fd >= 0) {
         (void)write(fd, tmp, strlen(tmp));
         close(fd);
     }
+}
+
+static int gc_mkdir_p(const char *path)
+{
+    if (!path || !*path)
+        return -1;
+    if (mkdir(path, 0775) == 0)
+        return 0;
+    if (errno == EEXIST)
+        return 0;
+    return -1;
+}
+
+/* Build a unique path <dir>/<prefix>-YYYYmmdd-HHMMSS[-N].<ext> and create it.
+ * Returns fd (>=0) with O_EXCL, or -1. */
+static int gc_create_unique(const char *dir, const char *prefix, const char *ext,
+                            char *path, size_t pathlen)
+{
+    if (gc_mkdir_p(dir) != 0)
+        return -1;
+    time_t t = time(NULL);
+    struct tm tm;
+    if (localtime_r(&t, &tm) == NULL)
+        memset(&tm, 0, sizeof tm);
+    char ts[32];
+    strftime(ts, sizeof ts, "%Y%m%d-%H%M%S", &tm);
+    for (int n = 0; n < 1000; n++) {
+        int w = n == 0
+            ? snprintf(path, pathlen, "%s/%s-%s.%s", dir, prefix, ts, ext)
+            : snprintf(path, pathlen, "%s/%s-%s-%d.%s", dir, prefix, ts, n, ext);
+        if (w < 0 || (size_t)w >= pathlen)
+            return -1;
+        int fd = open(path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0644);
+        if (fd >= 0)
+            return fd;
+        if (errno != EEXIST)
+            return -1;
+    }
+    return -1;
+}
+
+static int gc_write_all(int fd, const uint8_t *p, size_t len)
+{
+    size_t off = 0;
+    while (off < len) {
+        ssize_t n = write(fd, p + off, len - off);
+        if (n < 0) {
+            if (errno == EINTR)
+                continue;
+            return -1;
+        }
+        if (n == 0)
+            return -1;
+        off += (size_t)n;
+    }
+    return 0;
+}
+
+static void gc_save_screenshot(gc_app_t *a, const uint8_t *jpg, size_t len)
+{
+    if (!a->out_dir[0])
+        return;
+    char path[512];
+    int fd = gc_create_unique(a->out_dir, "shot", "jpg", path, sizeof path);
+    if (fd < 0) {
+        gc_log(a->log_path, "screenshot open failed: %s", strerror(errno));
+        return;
+    }
+    int rc = gc_write_all(fd, jpg, len);
+    if (close(fd) != 0)
+        rc = -1;
+    if (rc != 0) {
+        unlink(path);
+        gc_log(a->log_path, "screenshot write failed: %s", strerror(errno));
+        return;
+    }
+    a->shots++;
+    snprintf(a->last_shot, sizeof a->last_shot, "%s", path);
+    gc_log(a->log_path, "screenshot %s (%zu bytes)", path, len);
+    gc_write_status(a);
+}
+
+static void gc_record_tick(gc_app_t *a, const uint8_t *jpg, size_t len)
+{
+    if (!a->control_dir[0] || !a->out_dir[0])
+        return;
+    char flag[512];
+    snprintf(flag, sizeof flag, "%s/record", a->control_dir);
+    int want = access(flag, F_OK) == 0;
+    if (want && !a->avi) {
+        char path[512];
+        int fd = gc_create_unique(a->out_dir, "rec", "avi", path, sizeof path);
+        if (fd < 0) {
+            gc_log(a->log_path, "record open failed: %s", strerror(errno));
+            return;
+        }
+        close(fd);
+        char err[160];
+        a->avi = gc_avi_open(path, a->width, a->height, err, sizeof err);
+        if (!a->avi) {
+            gc_log(a->log_path, "record start failed: %s", err);
+            unlink(path);
+            return;
+        }
+        a->rec_frames = 0;
+        snprintf(a->rec_path, sizeof a->rec_path, "%s", path);
+        gc_log(a->log_path, "record start %s", path);
+        gc_write_status(a);
+    } else if (!want && a->avi) {
+        uint64_t n = gc_avi_frames(a->avi);
+        int rc = gc_avi_close(a->avi);
+        a->avi = NULL;
+        gc_log(a->log_path, "record stop %s frames=%llu rc=%d",
+               a->rec_path, (unsigned long long)n, rc);
+        gc_write_status(a);
+    }
+    if (a->avi) {
+        if (gc_avi_write_frame(a->avi, jpg, len) == 0) {
+            a->rec_frames++;
+        } else {
+            gc_log(a->log_path, "record write failed; closing %s", a->rec_path);
+            gc_avi_close(a->avi);
+            a->avi = NULL;
+            gc_write_status(a);
+        }
+    }
+}
+
+static void gc_control_tick(gc_app_t *a, const uint8_t *jpg, size_t len)
+{
+    if (!a->control_dir[0])
+        return;
+    char req[512];
+    snprintf(req, sizeof req, "%s/shot.req", a->control_dir);
+    if (access(req, F_OK) == 0) {
+        gc_save_screenshot(a, jpg, len);
+        unlink(req);
+    }
+    gc_record_tick(a, jpg, len);
 }
 
 static void gc_on_jpeg(const uint8_t *jpg, size_t len, void *user)
@@ -158,6 +307,7 @@ static void gc_on_jpeg(const uint8_t *jpg, size_t len, void *user)
     } else {
         a->drops++;
     }
+    gc_control_tick(a, jpg, len);
     long now_ms = gc_now_ms();
     if (now_ms - a->last_log_ms >= 2000) {
         a->last_log_ms = now_ms;
@@ -319,6 +469,7 @@ static int gc_run_usbfs(gc_app_t *a, const char *device, int want_vid,
 {
     (void)loop;
     long wait_until = gc_now_ms() + (long)wait_device_s * 1000L;
+    long last_wait_log_ms = 0;
     char err[256];
     gc_uvc_capture_t *cap = NULL;
     for (;;) {
@@ -352,7 +503,12 @@ static int gc_run_usbfs(gc_app_t *a, const char *device, int want_vid,
             return -1;
         if (gc_state_file_exists("capture-off"))
             return -1;
-        gc_log(a->log_path, "waiting for UVC device (%s)", path ? path : "auto");
+        long now_ms = gc_now_ms();
+        if (now_ms - last_wait_log_ms >= 5000) {
+            last_wait_log_ms = now_ms;
+            gc_log(a->log_path, "waiting for UVC device (%s)", path ? path : "auto");
+            gc_write_status(a);
+        }
         usleep(500000);
     }
     printf("gogglecam_capture: %s\n", gc_uvc_capture_description(cap));
@@ -441,6 +597,8 @@ static void usage(void)
             "  --fps N                    requested capture fps (default 30)\n"
             "  --shm PATH                 shared canvas path\n"
             "  --log PATH --status PATH   optional log/status files\n"
+            "  --control-dir PATH         watch shot.req and record flag for capture controls\n"
+            "  --out-dir PATH             directory for screenshots and recordings\n"
             "  --duration SEC             stop after SEC seconds\n"
             "  --max-frames N             stop after N decoded frames\n"
             "  --wait-device SEC          wait up to SEC s for the UVC device (usbfs)\n"
@@ -458,6 +616,8 @@ int main(int argc, char **argv)
     const char *shm_path = default_shm;
     const char *log_path = NULL;
     const char *status_path = NULL;
+    const char *control_dir = NULL;
+    const char *out_dir = NULL;
     int width = 640, height = 480, fps = 30;
     int want_vid = 0, want_pid = 0, allow_any = 0, loop = 0;
     int duration_s = 0;
@@ -475,6 +635,8 @@ int main(int argc, char **argv)
         else if (!strcmp(a, "--shm")) shm_path = NEED_ARG();
         else if (!strcmp(a, "--log")) log_path = NEED_ARG();
         else if (!strcmp(a, "--status")) status_path = NEED_ARG();
+        else if (!strcmp(a, "--control-dir")) control_dir = NEED_ARG();
+        else if (!strcmp(a, "--out-dir")) out_dir = NEED_ARG();
         else if (!strcmp(a, "--width")) { const char *v2 = NEED_ARG(); if (v2) width = atoi(v2); }
         else if (!strcmp(a, "--height")) { const char *v2 = NEED_ARG(); if (v2) height = atoi(v2); }
         else if (!strcmp(a, "--fps")) { const char *v2 = NEED_ARG(); if (v2) fps = atoi(v2); }
@@ -510,11 +672,20 @@ int main(int argc, char **argv)
     memset(&app, 0, sizeof app);
     app.configured_width = width;
     app.configured_height = height;
+    app.width = width;
+    app.height = height;
     app.log_path = log_path;
     app.status_path = status_path;
     app.source_name = source;
+    if (control_dir)
+        snprintf(app.control_dir, sizeof app.control_dir, "%s", control_dir);
+    if (out_dir) {
+        snprintf(app.out_dir, sizeof app.out_dir, "%s", out_dir);
+        gc_mkdir_p(app.out_dir);
+    }
     if (gc_open_output(&app, shm_path) != 0)
         return 1;
+    gc_write_status(&app);
 
     int rc = 0;
     if (!strcmp(source, "file")) {
@@ -530,9 +701,17 @@ int main(int argc, char **argv)
         rc = gc_run_usbfs(&app, device, want_vid, want_pid, allow_any, loop,
                           max_frames, duration_s, wait_device_s);
     }
+    if (app.avi) {
+        uint64_t n = gc_avi_frames(app.avi);
+        int arc = gc_avi_close(app.avi);
+        app.avi = NULL;
+        gc_log(log_path, "record stop %s frames=%llu rc=%d", app.rec_path,
+               (unsigned long long)n, arc);
+    }
     gc_write_status(&app);
-    gc_log(log_path, "exit rc=%d frames=%llu drops=%llu",
-           rc, (unsigned long long)app.frames, (unsigned long long)app.drops);
+    gc_log(log_path, "exit rc=%d frames=%llu drops=%llu shots=%llu",
+           rc, (unsigned long long)app.frames, (unsigned long long)app.drops,
+           (unsigned long long)app.shots);
     if (app.dec)
         gc_mjpeg_decoder_free(app.dec);
     if (app.writer_open)
