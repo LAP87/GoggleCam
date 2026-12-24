@@ -64,6 +64,12 @@ typedef struct {
     gc_uvc_alt_t alts[GC_UVC_MAX_ALTS];
     int n_formats;
     gc_uvc_format_t formats[GC_UVC_MAX_FORMATS];
+    /* VideoControl unit ids and advertised control bitmaps. */
+    int camera_terminal_id;
+    int processing_unit_id;
+    uint32_t camera_controls;
+    uint32_t processing_controls;
+    uint16_t bcd_uvc;
 } gc_uvc_dev_desc_t;
 
 typedef struct {

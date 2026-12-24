@@ -2,7 +2,7 @@
 
 **Strap a Logitech C920 (or any UVC webcam) onto DJI Goggles N3 / Goggles 2 and use it as a live view — optionally as a picture‑in‑picture over the flight view so you can be pilot and spotter/observer at the same time.**
 
-> **Status: live N3 capture working (2026‑12‑24).** On N3 (`ZV300`, fw `1300`/build `38448`) a real Logitech C920 enumerated in OTG host mode and the aarch64/bionic daemon captured **301 frames, 0 drops, 640×480 MJPEG** via usbfs, decoded with stock `libjpeg.so`, and published a readable ARGB canvas (`center=0xff94698e`). The overlay mod inside `dji_glasses` and direct capture on G2 remain untested on hardware. See [findings](findings/2026-12-23-recon.md) §12 and the bench steps in [docs/install.md](docs/install.md). Owned hardware only; see [SECURITY.md](SECURITY.md).
+> **Status: live N3 capture working (2026‑12‑24).** On N3 (`ZV300`, fw `1300`/build `38448`) a real Logitech C920 enumerated in OTG host mode and the aarch64/bionic daemon captured **301 frames, 0 drops, 640×480 MJPEG** via usbfs, decoded with stock `libjpeg.so`, and published a readable ARGB canvas (`center=0xff94698e`). The overlay mod inside `dji_glasses` and direct capture on G2 remain untested on hardware. **Constant 30 fps on C920:** the camera's UVC `CT_AE_PRIORITY_CONTROL` (V4L2 `exposure_dynamic_framerate`, default 1) lets low-light auto-exposure drop to 15–20 fps; the daemon now sets it to 0 by default (plus optional manual AE/exposure/gain) and holds 30.00 fps in low light on PC validation. See [findings](findings/2026-12-23-recon.md) §12 and the bench steps in [docs/install.md](docs/install.md). Owned hardware only; see [SECURITY.md](SECURITY.md).
 
 ---
 
@@ -48,7 +48,7 @@ make host          # build/gogglecam_capture_host (host/Linux, file/V4L2/usbfs s
 `make test` currently prints:
 
 ```text
-test_uvc_proto: OK (64 checks)
+test_uvc_proto: OK (70 checks)
 test_canvas: OK (19825 checks)
 test_pip: OK (40 checks)
 test_mjpeg: OK (18 checks)

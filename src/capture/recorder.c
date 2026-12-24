@@ -21,7 +21,7 @@ struct gc_avi_writer {
     int width, height;
     uint64_t frames;
     uint32_t max_frame;
-    uint64_t start_us;
+    uint64_t first_us;
     uint64_t end_us;
     long movi_list_off;      /* position of the 'movi' LIST chunk header */
     long movi_end_off;       /* position right after the last movi chunk bytes */
@@ -126,7 +126,7 @@ static int write_strh(gc_avi_writer_t *w, long *data_off)
         put_u32(w->fd, 0) != 0)
         return -1;
     /* dwScale, dwRate, dwStart, dwLength (patched on close) */
-    if (put_u32(w->fd, 1000) != 0 || put_u32(w->fd, 15000) != 0 ||
+    if (put_u32(w->fd, 1000) != 0 || put_u32(w->fd, 30000) != 0 ||
         put_u32(w->fd, 0) != 0 || put_u32(w->fd, 0) != 0)
         return -1;
     /* dwSuggestedBufferSize, dwQuality, dwSampleSize */
@@ -207,8 +207,8 @@ gc_avi_writer_t *gc_avi_open(const char *path, int width, int height,
     if (w->movi_list_off < 0 || write_fourcc(w->fd, "LIST") != 0 ||
         put_u32(w->fd, 0) != 0 || write_fourcc(w->fd, "movi") != 0)
         goto fail;
-    w->start_us = now_us();
-    w->end_us = w->start_us;
+    w->first_us = 0;
+    w->end_us = now_us();
     ok = 1;
 fail:
     if (!ok) {
@@ -255,6 +255,8 @@ int gc_avi_write_frame(gc_avi_writer_t *w, const uint8_t *jpg, size_t len)
     if (len > w->max_frame)
         w->max_frame = (uint32_t)len;
     w->movi_end_off = end;
+    if (!w->first_us)
+        w->first_us = now_us();
     w->end_us = now_us();
     return 0;
 fail:
@@ -291,11 +293,16 @@ int gc_avi_close(gc_avi_writer_t *w)
         long movi_end = w->movi_end_off ? w->movi_end_off : end;
         uint32_t movi_size = (uint32_t)(movi_end - (w->movi_list_off + 8));
         uint32_t riff_size = (uint32_t)(end - 8);
-        uint64_t dur_us = w->end_us > w->start_us ? w->end_us - w->start_us : 0;
-        uint32_t micro = w->frames && dur_us ? (uint32_t)(dur_us / w->frames) : 33333u;
-        uint32_t rate = w->frames && dur_us ? (uint32_t)((w->frames * 1000000ull + dur_us / 2) / dur_us)
-                                            : 15000u;
-        if (rate < 1) rate = 1;
+        uint64_t span_us = w->end_us > w->first_us ? w->end_us - w->first_us : 0;
+        uint32_t micro = 33333u;
+        /* dwScale = 1000, so dwRate is in milli-fps (30 fps -> 30000).
+         * The span between the first and last frame is (frames - 1) periods. */
+        uint32_t rate = 30000u;
+        if (w->frames >= 2 && span_us) {
+            rate = (uint32_t)(((w->frames - 1) * 1000000000ull + span_us / 2) / span_us);
+            if (rate < 1) rate = 1;
+            micro = (uint32_t)(1000000000ull / rate);
+        }
         if (patch_u32(w->fd, 4, riff_size) != 0 ||
             patch_u32(w->fd, w->movi_list_off + 4, movi_size) != 0 ||
             patch_u32(w->fd, w->avih_data_off + 0, micro) != 0 ||

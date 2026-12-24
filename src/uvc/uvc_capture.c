@@ -81,6 +81,9 @@ struct gc_uvc_capture {
     uint64_t iso_packets;
     int fatal;
     char description[256];
+    gc_uvc_controls_t controls;
+    int have_controls;
+    char control_result[256];
 };
 
 static void gc_err(char *err, size_t errlen, const char *fmt, ...)
@@ -309,6 +312,41 @@ static int gc_uvc_query(int fd, int iface, uint8_t req, uint8_t control,
                             data, len, 1000) < 0 ? -1 : 0;
 }
 
+/* Class-specific control request to a VideoControl unit (camera terminal,
+ * processing unit, extension unit): wValue = selector << 8, wIndex = unit << 8 | VC interface. */
+static int gc_uvc_unit_query(int fd, int iface, int unit, uint8_t selector, uint8_t req,
+                             void *data, uint16_t len)
+{
+    uint8_t req_type = (req & 0x80) ? 0xa1 : 0x21;
+    uint16_t value = (uint16_t)((uint16_t)selector << 8);
+    uint16_t index = (uint16_t)(((uint16_t)unit << 8) | (uint16_t)iface);
+    return gc_usbfs_control(fd, req_type, req, value, index, data, len, 1000) < 0 ? -1 : 0;
+}
+
+void gc_uvc_controls_default(gc_uvc_controls_t *cfg)
+{
+    if (!cfg)
+        return;
+    cfg->ae_mode = -1;
+    cfg->exposure_abs = -1;
+    cfg->power_line = -1;
+    cfg->gain = -1;
+    cfg->dynamic_fps = -1;
+}
+
+void gc_uvc_capture_set_controls(gc_uvc_capture_t *c, const gc_uvc_controls_t *cfg)
+{
+    if (!c || !cfg)
+        return;
+    c->controls = *cfg;
+    c->have_controls = 1;
+}
+
+const char *gc_uvc_capture_controls_result(const gc_uvc_capture_t *c)
+{
+    return c ? c->control_result : "";
+}
+
 static int gc_read_config(gc_uvc_capture_t *c, char *err, size_t errlen)
 {
     uint8_t cfg9[9];
@@ -361,6 +399,7 @@ gc_uvc_capture_t *gc_uvc_capture_open(const char *dev_path,
         gc_err(err, errlen, "out of memory");
         return NULL;
     }
+    gc_uvc_controls_default(&c->controls);
     c->fd = open(dev_path, O_RDWR);
     if (c->fd < 0) {
         gc_err(err, errlen, "open %s: %s", dev_path, strerror(errno));
@@ -482,6 +521,84 @@ static int gc_uvc_probe_commit(gc_uvc_capture_t *c, char *err, size_t errlen)
     return 0;
 }
 
+#define UVC_CT_AE_MODE                0x02
+#define UVC_CT_AE_PRIORITY_CONTROL    0x03
+#define UVC_CT_EXPOSURE_TIME_ABSOLUTE 0x04
+#define UVC_PU_GAIN                   0x04
+#define UVC_PU_POWER_LINE_FREQUENCY   0x05
+#define UVC_CT_UNIT 0
+#define UVC_PU_UNIT 1
+
+static void gc_ctl_note(gc_uvc_capture_t *c, const char *fmt, ...)
+{
+    size_t len = strlen(c->control_result);
+    if (len + 4 >= sizeof c->control_result)
+        return;
+    if (len)
+        snprintf(c->control_result + len, sizeof c->control_result - len, " ");
+    len = strlen(c->control_result);
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(c->control_result + len, sizeof c->control_result - len, fmt, ap);
+    va_end(ap);
+}
+
+static void gc_uvc_apply_controls(gc_uvc_capture_t *c)
+{
+    c->control_result[0] = 0;
+    if (!c->have_controls)
+        return;
+    const gc_uvc_controls_t *cfg = &c->controls;
+    int cam = c->desc.camera_terminal_id;
+    int pu = c->desc.processing_unit_id;
+    if (cam < 0 && (cfg->ae_mode >= 0 || cfg->exposure_abs >= 0))
+        gc_ctl_note(c, "no camera terminal id");
+    if (pu < 0 && (cfg->power_line >= 0 || cfg->gain >= 0))
+        gc_ctl_note(c, "no processing unit id");
+
+    if (cfg->ae_mode >= 0 && cam >= 0) {
+        uint8_t v = (uint8_t)cfg->ae_mode, r = 0;
+        int rc = gc_uvc_unit_query(c->fd, c->vc_iface, cam, UVC_CT_AE_MODE, GC_UVC_SET_CUR, &v, 1);
+        if (rc == 0)
+            (void)gc_uvc_unit_query(c->fd, c->vc_iface, cam, UVC_CT_AE_MODE, GC_UVC_GET_CUR, &r, 1);
+        gc_ctl_note(c, "ae=%d%s->%u", cfg->ae_mode, rc ? " ERR" : "", r);
+    }
+    if (cfg->dynamic_fps >= 0 && cam >= 0) {
+        uint8_t v = (uint8_t)(cfg->dynamic_fps ? 1 : 0), r = 0;
+        int rc = gc_uvc_unit_query(c->fd, c->vc_iface, cam, UVC_CT_AE_PRIORITY_CONTROL, GC_UVC_SET_CUR, &v, 1);
+        if (rc == 0)
+            (void)gc_uvc_unit_query(c->fd, c->vc_iface, cam, UVC_CT_AE_PRIORITY_CONTROL, GC_UVC_GET_CUR, &r, 1);
+        gc_ctl_note(c, "dfps=%d%s->%u", cfg->dynamic_fps ? 1 : 0, rc ? " ERR" : "", r);
+    }
+    if (cfg->exposure_abs >= 0 && cam >= 0) {
+        uint32_t v = (uint32_t)cfg->exposure_abs, r = 0;
+        uint8_t b[4] = { (uint8_t)v, (uint8_t)(v >> 8), (uint8_t)(v >> 16), (uint8_t)(v >> 24) };
+        int rc = gc_uvc_unit_query(c->fd, c->vc_iface, cam, UVC_CT_EXPOSURE_TIME_ABSOLUTE, GC_UVC_SET_CUR, b, 4);
+        if (rc == 0) {
+            (void)gc_uvc_unit_query(c->fd, c->vc_iface, cam, UVC_CT_EXPOSURE_TIME_ABSOLUTE, GC_UVC_GET_CUR, b, 4);
+            r = (uint32_t)b[0] | ((uint32_t)b[1] << 8) | ((uint32_t)b[2] << 16) | ((uint32_t)b[3] << 24);
+        }
+        gc_ctl_note(c, "exp=%u%s->%u", cfg->exposure_abs, rc ? " ERR" : "", r);
+    }
+    if (cfg->power_line >= 0 && pu >= 0) {
+        uint8_t v = (uint8_t)cfg->power_line, r = 0;
+        int rc = gc_uvc_unit_query(c->fd, c->vc_iface, pu, UVC_PU_POWER_LINE_FREQUENCY, GC_UVC_SET_CUR, &v, 1);
+        if (rc == 0)
+            (void)gc_uvc_unit_query(c->fd, c->vc_iface, pu, UVC_PU_POWER_LINE_FREQUENCY, GC_UVC_GET_CUR, &r, 1);
+        gc_ctl_note(c, "plf=%d%s->%u", cfg->power_line, rc ? " ERR" : "", r);
+    }
+    if (cfg->gain >= 0 && pu >= 0) {
+        uint16_t v = (uint16_t)cfg->gain, r = 0;
+        uint8_t b[2] = { (uint8_t)v, (uint8_t)(v >> 8) };
+        int rc = gc_uvc_unit_query(c->fd, c->vc_iface, pu, UVC_PU_GAIN, GC_UVC_SET_CUR, b, 2);
+        if (rc == 0) {
+            (void)gc_uvc_unit_query(c->fd, c->vc_iface, pu, UVC_PU_GAIN, GC_UVC_GET_CUR, b, 2);
+            r = (uint16_t)(b[0] | ((uint16_t)b[1] << 8));
+        }
+        gc_ctl_note(c, "gain=%d%s->%u", cfg->gain, rc ? " ERR" : "", r);
+    }
+}
+
 static void gc_urb_destroy(gc_urb_t *u)
 {
     if (!u)
@@ -580,6 +697,7 @@ int gc_uvc_capture_start(gc_uvc_capture_t *c, gc_uvc_capture_cb cb, void *user,
                c->vs_iface, c->alt_setting, strerror(errno));
         goto fail;
     }
+    gc_uvc_apply_controls(c);
     if (gc_uvc_assembler_init(&c->assembler, GC_UVC_MAX_FRAME_BYTES, cb, user) != 0) {
         gc_err(err, errlen, "assembler allocation failed");
         goto fail;

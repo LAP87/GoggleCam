@@ -464,7 +464,8 @@ static int gc_run_file(gc_app_t *a, const char *input, int loop,
 }
 
 static int gc_run_usbfs(gc_app_t *a, const char *device, int want_vid,
-                        int want_pid, int allow_any, int loop,
+                        int want_pid, int allow_any, int loop, int fps,
+                        const gc_uvc_controls_t *controls,
                         uint64_t max_frames, int duration_s, int wait_device_s)
 {
     (void)loop;
@@ -485,8 +486,10 @@ static int gc_run_usbfs(gc_app_t *a, const char *device, int want_vid,
         }
         if (path && *path) {
             cap = gc_uvc_capture_open(path, a->configured_width,
-                                      a->configured_height, 30, err, sizeof err);
+                                      a->configured_height, fps, err, sizeof err);
             if (cap) {
+                if (controls)
+                    gc_uvc_capture_set_controls(cap, controls);
                 if (gc_uvc_capture_start(cap, gc_on_jpeg, a, err, sizeof err) == 0)
                     break;
                 fprintf(stderr, "gogglecam_capture: UVC start failed: %s\n", err);
@@ -512,8 +515,12 @@ static int gc_run_usbfs(gc_app_t *a, const char *device, int want_vid,
         usleep(500000);
     }
     printf("gogglecam_capture: %s\n", gc_uvc_capture_description(cap));
+    if (controls && gc_uvc_capture_controls_result(cap)[0])
+        printf("gogglecam_capture: controls %s\n", gc_uvc_capture_controls_result(cap));
     fflush(stdout);
     gc_log(a->log_path, "start %s", gc_uvc_capture_description(cap));
+    if (controls && gc_uvc_capture_controls_result(cap)[0])
+        gc_log(a->log_path, "controls %s", gc_uvc_capture_controls_result(cap));
 
     long start_ms = gc_now_ms();
     int rc = 0;
@@ -546,25 +553,33 @@ static int gc_run_usbfs(gc_app_t *a, const char *device, int want_vid,
     return rc;
 }
 
-static int gc_run_v4l2(gc_app_t *a, const char *device, uint64_t max_frames,
-                       int duration_s)
+static int gc_run_v4l2(gc_app_t *a, const char *device, int fps,
+                       const gc_uvc_controls_t *controls,
+                       uint64_t max_frames, int duration_s)
 {
     if (!device || !*device)
         device = "/dev/video0";
     char err[256];
     gc_v4l2_capture_t *cap = gc_v4l2_capture_open(device, a->configured_width,
-                                                  a->configured_height, 30,
+                                                  a->configured_height, fps,
                                                   err, sizeof err);
     if (!cap) {
         fprintf(stderr, "gogglecam_capture: V4L2 open failed: %s\n", err);
         return -1;
     }
+    if (controls)
+        gc_v4l2_capture_set_controls(cap, controls);
     if (gc_v4l2_capture_start(cap, gc_on_jpeg, a, err, sizeof err) != 0) {
         fprintf(stderr, "gogglecam_capture: V4L2 start failed: %s\n", err);
         gc_v4l2_capture_close(cap);
         return -1;
     }
     printf("gogglecam_capture: %s\n", gc_v4l2_capture_description(cap));
+    if (controls && gc_v4l2_capture_controls_result(cap)[0]) {
+        printf("gogglecam_capture: controls %s\n",
+               gc_v4l2_capture_controls_result(cap));
+        gc_log(a->log_path, "controls %s", gc_v4l2_capture_controls_result(cap));
+    }
     fflush(stdout);
     long start_ms = gc_now_ms();
     int rc = 0;
@@ -595,6 +610,11 @@ static void usage(void)
             "  --any-uvc                  accept any USB Video Class device\n"
             "  --width N --height N       canvas/capture size (default 640x480)\n"
             "  --fps N                    requested capture fps (default 30)\n"
+            "  --dynamic-fps 0|1          allow camera to drop fps in low light (UVC AE priority)\n"
+            "  --ae-mode N                UVC CT AE mode (1 manual, 2 auto, 4 shutter, 8 aperture)\n"
+            "  --exposure N               manual exposure in 100us units (usbfs)\n"
+            "  --powerline N             0 off, 1 = 50 Hz, 2 = 60 Hz (usbfs)\n"
+            "  --gain N                   raw UVC gain value (usbfs)\n"
             "  --shm PATH                 shared canvas path\n"
             "  --log PATH --status PATH   optional log/status files\n"
             "  --control-dir PATH         watch shot.req and record flag for capture controls\n"
@@ -623,6 +643,11 @@ int main(int argc, char **argv)
     int duration_s = 0;
     int wait_device_s = 0;
     uint64_t max_frames = 0;
+    gc_uvc_controls_t controls;
+    gc_uvc_controls_default(&controls);
+    /* Keep constant frame rate by default: C920 drops from 30 to 15 fps in
+     * low light unless CT_AE_PRIORITY_CONTROL is 0. */
+    controls.dynamic_fps = 0;
 
     for (int i = 1; i < argc; i++) {
         const char *a = argv[i];
@@ -640,6 +665,11 @@ int main(int argc, char **argv)
         else if (!strcmp(a, "--width")) { const char *v2 = NEED_ARG(); if (v2) width = atoi(v2); }
         else if (!strcmp(a, "--height")) { const char *v2 = NEED_ARG(); if (v2) height = atoi(v2); }
         else if (!strcmp(a, "--fps")) { const char *v2 = NEED_ARG(); if (v2) fps = atoi(v2); }
+        else if (!strcmp(a, "--dynamic-fps")) { const char *v2 = NEED_ARG(); if (v2) controls.dynamic_fps = atoi(v2); }
+        else if (!strcmp(a, "--ae-mode")) { const char *v2 = NEED_ARG(); if (v2) controls.ae_mode = atoi(v2); }
+        else if (!strcmp(a, "--exposure")) { const char *v2 = NEED_ARG(); if (v2) controls.exposure_abs = atoi(v2); }
+        else if (!strcmp(a, "--powerline")) { const char *v2 = NEED_ARG(); if (v2) controls.power_line = atoi(v2); }
+        else if (!strcmp(a, "--gain")) { const char *v2 = NEED_ARG(); if (v2) controls.gain = atoi(v2); }
         else if (!strcmp(a, "--vid")) { const char *v2 = NEED_ARG(); if (v2) want_vid = (int)strtol(v2, NULL, 16); }
         else if (!strcmp(a, "--pid")) { const char *v2 = NEED_ARG(); if (v2) want_pid = (int)strtol(v2, NULL, 16); }
         else if (!strcmp(a, "--duration")) { const char *v2 = NEED_ARG(); if (v2) duration_s = atoi(v2); }
@@ -656,7 +686,7 @@ int main(int argc, char **argv)
             return 2;
         }
     }
-    (void)fps;
+    if (fps < 1) fps = 30;
     if (width < 1) width = 640;
     if (height < 1) height = 480;
     if ((uint32_t)width > GC_CANVAS_MAX_W || (uint32_t)height > GC_CANVAS_MAX_H) {
@@ -696,10 +726,10 @@ int main(int argc, char **argv)
             rc = gc_run_file(&app, input, loop, max_frames, duration_s);
         }
     } else if (!strcmp(source, "v4l2")) {
-        rc = gc_run_v4l2(&app, device, max_frames, duration_s);
+        rc = gc_run_v4l2(&app, device, fps, &controls, max_frames, duration_s);
     } else {
-        rc = gc_run_usbfs(&app, device, want_vid, want_pid, allow_any, loop,
-                          max_frames, duration_s, wait_device_s);
+        rc = gc_run_usbfs(&app, device, want_vid, want_pid, allow_any, loop, fps,
+                          &controls, max_frames, duration_s, wait_device_s);
     }
     if (app.avi) {
         uint64_t n = gc_avi_frames(app.avi);

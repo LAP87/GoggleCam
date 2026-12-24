@@ -13,6 +13,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "uvc_capture.h"
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -23,6 +25,10 @@ typedef void (*gc_v4l2_capture_cb)(const uint8_t *jpeg, size_t len, void *user);
 gc_v4l2_capture_t *gc_v4l2_capture_open(const char *dev_path,
                                         int width, int height, int fps,
                                         char *err, size_t errlen);
+/* Apply optional capture controls before streaming; fields < 0 are skipped. */
+void gc_v4l2_capture_set_controls(gc_v4l2_capture_t *c,
+                                  const gc_uvc_controls_t *cfg);
+const char *gc_v4l2_capture_controls_result(const gc_v4l2_capture_t *c);
 int gc_v4l2_capture_start(gc_v4l2_capture_t *c, gc_v4l2_capture_cb cb,
                           void *user, char *err, size_t errlen);
 int gc_v4l2_capture_poll(gc_v4l2_capture_t *c);

@@ -42,6 +42,8 @@ void gc_uvc_info_init(gc_uvc_dev_desc_t *d)
     d->config_value = -1;
     d->vc_interface = -1;
     d->vs_interface = -1;
+    d->camera_terminal_id = -1;
+    d->processing_unit_id = -1;
 }
 
 uint32_t gc_uvc_isoc_max_packet(uint16_t wMaxPacketSize)
@@ -139,12 +141,33 @@ int gc_uvc_parse_config(const uint8_t *buf, size_t len, gc_uvc_dev_desc_t *d)
             if (cur_class == UVC_CLASS_VIDEO && cur_subclass == UVC_SUBCLASS_VC &&
                 subtype == UVC_VC_HEADER) {
                 if (blen >= 12) {
+                    d->bcd_uvc = rd16(buf + off + 3);
                     uint8_t n = buf[off + 11];
                     if ((size_t)blen >= 12u + n && n >= 1u &&
                         d->vs_interface < 0) {
                         d->vs_interface = buf[off + 12];
                     }
                 }
+            } else if (cur_class == UVC_CLASS_VIDEO && cur_subclass == UVC_SUBCLASS_VC &&
+                       subtype == 0x02 && blen >= 15) {
+                /* Camera Terminal: bTerminalID at 3, bControlSize at 14, bmControls at 15. */
+                if (d->camera_terminal_id < 0)
+                    d->camera_terminal_id = buf[off + 3];
+                uint8_t csize = buf[off + 14];
+                uint32_t bits = 0;
+                for (int i = 0; i < csize && i < 4 && (size_t)off + 15u + (size_t)i < (size_t)off + blen; i++)
+                    bits |= (uint32_t)buf[off + 15 + i] << (8 * i);
+                d->camera_controls = bits;
+            } else if (cur_class == UVC_CLASS_VIDEO && cur_subclass == UVC_SUBCLASS_VC &&
+                       subtype == 0x05 && blen >= 8) {
+                /* Processing Unit: bUnitID at 3, bControlSize at 7, bmControls at 8. */
+                if (d->processing_unit_id < 0)
+                    d->processing_unit_id = buf[off + 3];
+                uint8_t csize = buf[off + 7];
+                uint32_t bits = 0;
+                for (int i = 0; i < csize && i < 4 && (size_t)off + 8u + (size_t)i < (size_t)off + blen; i++)
+                    bits |= (uint32_t)buf[off + 8 + i] << (8 * i);
+                d->processing_controls = bits;
             } else if (cur_class == UVC_CLASS_VIDEO &&
                        cur_subclass == UVC_SUBCLASS_VS) {
                 if (subtype == UVC_VS_INPUT_HEADER) {
@@ -253,6 +276,39 @@ static uint32_t gc_pick_interval(const gc_uvc_frame_t *fr, int want_fps)
     return fr->default_interval;
 }
 
+static int gc_frame_has_fps(const gc_uvc_frame_t *fr, int want_fps)
+{
+    if (!fr || want_fps <= 0)
+        return 0;
+    double want = (double)want_fps;
+    double tol = want * 0.06;
+    if (tol < 0.5) tol = 0.5;
+    if (fr->n_intervals > 0) {
+        for (int i = 0; i < fr->n_intervals; i++) {
+            uint32_t iv = fr->intervals[i];
+            if (!iv) continue;
+            double fps = 1e7 / (double)iv;
+            double diff = fps > want ? fps - want : want - fps;
+            if (diff <= tol) return 1;
+        }
+        return 0;
+    }
+    if (fr->continuous && fr->min_interval && fr->max_interval) {
+        uint32_t lo = fr->min_interval < fr->max_interval ? fr->min_interval : fr->max_interval;
+        uint32_t hi = fr->min_interval < fr->max_interval ? fr->max_interval : fr->min_interval;
+        /* Smaller interval = faster frame rate. */
+        double fps_fast = 1e7 / (double)lo;
+        double fps_slow = 1e7 / (double)hi;
+        return fps_fast >= want - tol && fps_slow <= want + tol;
+    }
+    if (fr->default_interval) {
+        double fps = 1e7 / (double)fr->default_interval;
+        double diff = fps > want ? fps - want : want - fps;
+        return diff <= tol;
+    }
+    return 0;
+}
+
 int gc_uvc_select_format(const gc_uvc_dev_desc_t *d, int want_w, int want_h,
                          int want_fps, gc_uvc_selection_t *sel)
 {
@@ -271,6 +327,8 @@ int gc_uvc_select_format(const gc_uvc_dev_desc_t *d, int want_w, int want_h,
             if (!fr->width || !fr->height)
                 continue;
             int score = gc_frame_score(fr, want_w, want_h);
+            if (!gc_frame_has_fps(fr, want_fps))
+                score += 100000;  /* prefer a frame that actually offers the requested fps */
             if (score < best_score) {
                 best_score = score;
                 best = fr;

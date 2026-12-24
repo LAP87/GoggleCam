@@ -175,6 +175,7 @@ Mod runtime behavior:
 gogglecam_capture [--source usbfs|v4l2|file]
   [--device PATH] [--input PATH] [--vid HEX] [--pid HEX] [--any-uvc]
   [--width N] [--height N] [--fps N] [--shm PATH]
+  [--dynamic-fps 0|1] [--ae-mode N] [--exposure N] [--powerline N] [--gain N]
   [--log PATH] [--status PATH]
   [--duration SEC] [--max-frames N] [--wait-device SEC] [--loop]
 ```
@@ -186,5 +187,12 @@ gogglecam_capture [--source usbfs|v4l2|file]
 - `file`: length-prefixed frames `[u32le len][JPEG bytes]...`; a seekable file
   starting with `FF D8` is treated as one raw JPEG (`--loop` repeats). Used for
   host tests and demos.
+- `--dynamic-fps 0|1` sets UVC `CT_AE_PRIORITY_CONTROL` (V4L2
+  `exposure_dynamic_framerate`). Default is **0** (constant frame rate): the
+  C920 otherwise lets low-light auto-exposure fall from 30 to 15–20 fps.
+  `--ae-mode` uses UVC CT values (1 manual, 2 auto, 4 shutter, 8 aperture),
+  `--exposure` is in UVC 100 µs units, `--powerline` is 0 off / 1 50 Hz /
+  2 60 Hz, and `--gain` is the raw UVC gain. With `/dev/videoN` (V4L2) the
+  same options map to the corresponding V4L2 controls.
 - Status file (if `--status`): `source= frames= drops= bytes= width= height=
   fps= shm=` and log lines every 2 s.

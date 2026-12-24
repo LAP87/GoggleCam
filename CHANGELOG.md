@@ -1,5 +1,12 @@
 # Changelog
 
+- Low-light C920 fps drop fixed: set UVC `CT_AE_PRIORITY_CONTROL`
+  (`--dynamic-fps 0`, now the default) so auto-exposure holds 30 fps; added
+  `--ae-mode/--exposure/--powerline/--gain` (usbfs + V4L2) and wired the
+  previously ignored `--fps` into UVC mode selection. Fixed the AVI
+  `dwRate`/`dwScale` header so recordings report the real ~30 fps instead of
+  0.03 fps.
+
 ## 0.3.0 — 2026-12-24 (screenshot & MJPEG AVI recording)
 
 - **Capture controls in `gogglecam_capture`:** new `--control-dir` and

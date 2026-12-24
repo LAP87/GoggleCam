@@ -33,6 +33,9 @@ struct gc_v4l2_capture {
     unsigned nbufs;
     uint64_t frames, bytes, dropped;
     char description[256];
+    gc_uvc_controls_t controls;
+    int have_controls;
+    char control_result[256];
 };
 
 static void gc_err(char *err, size_t errlen, const char *fmt, ...)
@@ -106,6 +109,20 @@ gc_v4l2_capture_t *gc_v4l2_capture_open(const char *dev_path,
     c->width = (int)fmt.fmt.pix.width;
     c->height = (int)fmt.fmt.pix.height;
 
+    /* Ask for the requested frame interval (V4L2 uses 1/fps timeperframe). */
+    struct v4l2_streamparm parm;
+    memset(&parm, 0, sizeof parm);
+    parm.type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
+    parm.parm.capture.timeperframe.numerator = 1;
+    parm.parm.capture.timeperframe.denominator = (unsigned)c->fps;
+    if (xioctl(c->fd, VIDIOC_S_PARM, &parm) == 0 &&
+        parm.parm.capture.timeperframe.numerator &&
+        parm.parm.capture.timeperframe.denominator) {
+        c->fps = (int)((parm.parm.capture.timeperframe.denominator +
+                        parm.parm.capture.timeperframe.numerator / 2) /
+                       parm.parm.capture.timeperframe.numerator);
+    }
+
     struct v4l2_requestbuffers req;
     memset(&req, 0, sizeof req);
     req.count = GC_V4L2_BUFS;
@@ -139,13 +156,91 @@ gc_v4l2_capture_t *gc_v4l2_capture_open(const char *dev_path,
             goto fail;
         }
     }
+    gc_uvc_controls_default(&c->controls);
     snprintf(c->description, sizeof c->description,
-             "%s %dx%d MJPEG V4L2 (%u buffers)", dev_path, c->width,
-             c->height, c->nbufs);
+             "%s %dx%d @%dfps MJPEG V4L2 (%u buffers)", dev_path, c->width,
+             c->height, c->fps, c->nbufs);
     return c;
 fail:
     gc_v4l2_capture_close(c);
     return NULL;
+}
+
+void gc_v4l2_capture_set_controls(gc_v4l2_capture_t *c,
+                                  const gc_uvc_controls_t *cfg)
+{
+    if (!c || !cfg)
+        return;
+    c->controls = *cfg;
+    c->have_controls = 1;
+}
+
+const char *gc_v4l2_capture_controls_result(const gc_v4l2_capture_t *c)
+{
+    return c ? c->control_result : "";
+}
+
+static void gc_v4l2_note(gc_v4l2_capture_t *c, const char *fmt, ...)
+{
+    size_t len = strlen(c->control_result);
+    if (len + 4 >= sizeof c->control_result)
+        return;
+    if (len)
+        snprintf(c->control_result + len, sizeof c->control_result - len, " ");
+    len = strlen(c->control_result);
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(c->control_result + len, sizeof c->control_result - len, fmt, ap);
+    va_end(ap);
+}
+
+static int gc_v4l2_set_ctrl(gc_v4l2_capture_t *c, uint32_t id, int value)
+{
+    struct v4l2_control ctrl;
+    memset(&ctrl, 0, sizeof ctrl);
+    ctrl.id = id;
+    ctrl.value = value;
+    int rc = xioctl(c->fd, VIDIOC_S_CTRL, &ctrl);
+    return rc == 0 ? 0 : -1;
+}
+
+static void gc_v4l2_apply_controls(gc_v4l2_capture_t *c)
+{
+    c->control_result[0] = 0;
+    if (!c->have_controls)
+        return;
+    const gc_uvc_controls_t *cfg = &c->controls;
+    if (cfg->dynamic_fps >= 0) {
+        int rc = gc_v4l2_set_ctrl(c, V4L2_CID_EXPOSURE_AUTO_PRIORITY,
+                                  cfg->dynamic_fps ? 1 : 0);
+        gc_v4l2_note(c, "dfps=%d%s", cfg->dynamic_fps ? 1 : 0, rc ? " ERR" : "");
+    }
+    if (cfg->ae_mode >= 0) {
+        int v4l2_mode = 0;
+        switch (cfg->ae_mode) {
+        case 1: v4l2_mode = V4L2_EXPOSURE_MANUAL; break;
+        case 2: v4l2_mode = V4L2_EXPOSURE_AUTO; break;
+        case 4: v4l2_mode = V4L2_EXPOSURE_SHUTTER_PRIORITY; break;
+        case 8: v4l2_mode = V4L2_EXPOSURE_APERTURE_PRIORITY; break;
+        default: v4l2_mode = cfg->ae_mode; break;
+        }
+        int rc = gc_v4l2_set_ctrl(c, V4L2_CID_EXPOSURE_AUTO, v4l2_mode);
+        gc_v4l2_note(c, "ae=%d%s", cfg->ae_mode, rc ? " ERR" : "");
+    }
+    if (cfg->exposure_abs >= 0) {
+        int rc = gc_v4l2_set_ctrl(c, V4L2_CID_EXPOSURE_ABSOLUTE,
+                                  cfg->exposure_abs);
+        gc_v4l2_note(c, "exp=%d%s", cfg->exposure_abs, rc ? " ERR" : "");
+    }
+    if (cfg->power_line >= 0) {
+        int rc = gc_v4l2_set_ctrl(c, V4L2_CID_POWER_LINE_FREQUENCY,
+                                  cfg->power_line);
+        gc_v4l2_note(c, "plf=%d%s", cfg->power_line, rc ? " ERR" : "");
+    }
+    if (cfg->gain >= 0) {
+        int rc = gc_v4l2_set_ctrl(c, V4L2_CID_GAIN, cfg->gain);
+        gc_v4l2_note(c, "gain=%d%s", cfg->gain, rc ? " ERR" : "");
+    }
 }
 
 int gc_v4l2_capture_start(gc_v4l2_capture_t *c, gc_v4l2_capture_cb cb,
@@ -155,6 +250,7 @@ int gc_v4l2_capture_start(gc_v4l2_capture_t *c, gc_v4l2_capture_cb cb,
         return -1;
     if (c->streaming)
         return 0;
+    gc_v4l2_apply_controls(c);
     for (unsigned i = 0; i < c->nbufs; i++) {
         struct v4l2_buffer b;
         memset(&b, 0, sizeof b);

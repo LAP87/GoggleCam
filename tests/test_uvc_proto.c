@@ -223,6 +223,16 @@ static void test_parse(void)
     CHECK_EQ(sel.frame_index, 2, "sel frame2");
     CHECK_EQ(gc_uvc_select_format(&d, 800, 600, 25, &sel), 0, "nearest format");
     CHECK_EQ(sel.frame_index, 1, "nearest picks 640x480");
+    /* A frame that offers the requested fps beats a closer resolution. */
+    gc_uvc_dev_desc_t d60 = d;
+    d60.formats[0].frames[1].n_intervals = 1;
+    d60.formats[0].frames[1].intervals[0] = 166666; /* 720p60 */
+    CHECK_EQ(gc_uvc_select_format(&d60, 640, 480, 60, &sel), 0, "select 60fps");
+    CHECK_EQ(sel.frame_index, 2, "720p60 preferred over 480p30");
+    CHECK_EQ(sel.interval, 166666, "60fps interval");
+    CHECK_EQ(gc_uvc_select_format(&d, 640, 480, 60, &sel), 0, "fallback when no 60fps");
+    CHECK_EQ(sel.frame_index, 1, "fallback 640x480");
+    CHECK_EQ(sel.interval, 333333, "fallback picks nearest 30fps");
 
     const gc_uvc_alt_t *a = gc_uvc_choose_alt(&d, 1, 5000);
     CHECK(a && a->alt_setting == 1, "largest alt fallback");
