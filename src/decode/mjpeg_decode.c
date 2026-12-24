@@ -75,6 +75,20 @@ static int gc_jpeg_load_api(char *err, size_t errlen)
 #ifdef GC_JPEG_DLOPEN
 _Static_assert(sizeof(struct jpeg_decompress_struct) == 0x278,
                "vendored libjpeg 6b ABI must match stock /system/lib64/libjpeg.so");
+_Static_assert(offsetof(struct jpeg_decompress_struct, src) == 0x28,
+               "AOSP libjpeg 6b: src offset");
+_Static_assert(offsetof(struct jpeg_decompress_struct, jpeg_color_space) == 0x40,
+               "AOSP libjpeg 6b: jpeg_color_space offset");
+_Static_assert(offsetof(struct jpeg_decompress_struct, out_color_space) == 0x44,
+               "AOSP libjpeg 6b: out_color_space offset");
+_Static_assert(offsetof(struct jpeg_decompress_struct, output_width) == 0x88,
+               "AOSP libjpeg 6b: output_width offset");
+_Static_assert(offsetof(struct jpeg_decompress_struct, output_height) == 0x8c,
+               "AOSP libjpeg 6b: output_height offset");
+_Static_assert(offsetof(struct jpeg_decompress_struct, output_components) == 0x94,
+               "AOSP libjpeg 6b: output_components offset");
+_Static_assert(offsetof(struct jpeg_decompress_struct, output_scanline) == 0xa8,
+               "AOSP libjpeg 6b: output_scanline offset");
 #endif
 
 struct gc_mjpeg_decoder {

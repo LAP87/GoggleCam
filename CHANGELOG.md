@@ -15,6 +15,15 @@
   `su:s0`; `gc_mod_state_dir()`, `tools/deploy.sh` and `tools/probe_adb.sh`
   now fall back to `/data/local/gogglecam` (`system_data_file`, accessible to
   both `su` and `dji_glasses`) unless `GOGGLECAM_DIR` is set.
+- **Color fix (AOSP libjpeg 6b struct layout):** live frames showed a
+  magenta/green cast because AOSP `jpeg_decompress_struct` has a 4-byte field
+  between `src` and `image_width`; our vendored IJG 6b header put
+  `out_color_space` at 0x40 instead of 0x44, overwriting `jpeg_color_space`
+  and making libjpeg return raw YCbCr. Fixed the vendored layout and added
+  AOSP offset `_Static_assert`s. Physical N3 color fixture now decodes exact
+  RGB: red `(254,0,0)`, green `(0,255,1)`, blue `(0,0,254)`, white
+  `(255,255,255)`. A repeat N3 live run captured 600 frames / 0 drops
+  (~15.53 fps, 9661 URBs OK / 0 errors).
 - Docs/findings updated with live N3 capture evidence, natural USB role
   sequence, and remaining open items (G2 direct capture; overlay mod inside
   `dji_glasses`).

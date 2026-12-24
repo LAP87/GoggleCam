@@ -475,6 +475,15 @@ struct jpeg_decompress_struct {
   /* Source of compressed data */
   struct jpeg_source_mgr *src;
 
+#ifdef GC_JPEG_DLOPEN
+  /* AOSP libjpeg 6b has a 4-byte field between src and image_width that
+   * upstream IJG 6b does not have.  This shifts jpeg_color_space to 0x40
+   * and out_color_space to 0x44, while the 4 bytes come out of the padding
+   * before output_gamma so fields from output_gamma onward keep the IJG
+   * offsets.  Verified against stock /system/lib64/libjpeg.so disassembly. */
+  int _aosp_reserved0;
+#endif
+
   /* Basic description of image --- filled in by jpeg_read_header(). */
   /* Application may inspect these values to decide how to process image. */
 
