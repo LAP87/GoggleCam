@@ -1,10 +1,26 @@
 {
+  "schema": 3,
   "id": "gogglecam",
-  "name": "GoggleCam webcam live view / PiP overlay",
-  "version": "0.2.0",
-  "so": "mod_gogglecam.so",
-  "type": "app",
+  "name": "GoggleCam",
+  "version": "0.2.2",
+  "summary": "Bench preview for a USB MJPEG or YUYV webcam on Goggles N3.",
+  "sdk": "^1.6.0",
+  "platforms": { "zv300": "1.0.900" },
+  "maturity": "alpha",
   "default": false,
-  "devices": ["n3", "g2"],
-  "note": "Interposes duss_hal_display_push_frame, reads <state-dir>/cam-canvas.shm (/data/local/tmp/gogglecam, /data/local/gogglecam, or /data/gogglecam; GOGGLECAM_DIR overrides), composites the C920 MJPEG feed as a PiP or full-screen rectangle into the 1920x1080 ARGB dmabufs, and repushes when the UI is idle. Enable with <state-dir>/pip-on or pip=1 in gogglecam.conf. Standalone preload autostart: GOGGLECAM_AUTOSTART=1."
+  "license": "AGPL-3.0-or-later",
+  "requires": { "core.display": "^1.1.0" },
+  "build": {
+    "bins": {
+      "gogglecam": {
+        "src": ["tinkerglass/view.c", "src/uvc/uvc_capture.c", "src/uvc/v4l2_capture.c", "src/uvc/uvc_proto.c", "src/decode/mjpeg_decode.c"],
+        "include": ["src", "third_party/libjpeg6b"],
+        "cflags": ["-DGC_JPEG_DLOPEN"],
+        "use": ["ui"],
+        "libs": ["dl"]
+      }
+    }
+  },
+  "assets": ["LICENSE", "tinkerglass/COPYING", "third_party/libjpeg6b/README.ijg"],
+  "menu": [{"label": "GoggleCam", "subtitle": "USB webcam bench preview", "run": "gogglecam", "kind": "app"}]
 }

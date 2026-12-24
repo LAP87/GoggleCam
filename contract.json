@@ -1,0 +1,16 @@
+{
+  "gogglecam": {
+    "video_root": "/sys/class/video4linux",
+    "video_prefix": "/dev/video",
+    "max_nodes": 32,
+    "usb_root": "/sys/bus/usb/devices",
+    "width": 640,
+    "height": 480,
+    "low_width": 320,
+    "low_height": 240,
+    "hd_width": 1280,
+    "hd_height": 720,
+    "fps": 15,
+    "stall_ms": 1500
+  }
+}

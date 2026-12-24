@@ -148,6 +148,15 @@ int main(void)
     check_pixel(small[(24 / 4) * 32 + 32 / 4], 250, 20, 20, "scaled red");
     check_pixel(small[(3 * 24 / 4) * 32 + 3 * 32 / 4], 240, 240, 240, "scaled white");
 
+    gc_mjpeg_decoder_fit(dec, 1);
+    uint32_t box[32 * 33] = {0};
+    CHECK_EQ(gc_mjpeg_decoder_decode(dec, jpg, jlen, box, 32, 32, 33, NULL, NULL), 0, "letterbox");
+    CHECK(box[3*33] == 0xff000000u && box[28*33] == 0xff000000u, "black bars");
+    CHECK(box[32] == 0 && box[31*33+32] == 0, "stride padding untouched");
+    check_pixel(box[10*33+8], 250, 20, 20, "centered image");
+    CHECK_EQ(gc_mjpeg_decoder_decode(dec, jpg, jlen, box, 32, 12, 33, NULL, NULL), 0, "pillarbox");
+    CHECK(box[6*33+7] == 0xff000000u && box[6*33+24] == 0xff000000u, "side bars");
+    CHECK_EQ(gc_mjpeg_decoder_decode(dec, jpg, jlen, box, 32, 12, 31, NULL, NULL), -1, "short stride");
     gc_mjpeg_decoder_free(dec);
     free(jpg);
     printf("test_mjpeg: OK (%d checks)\n", g_checks);
